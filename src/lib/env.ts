@@ -15,6 +15,7 @@ const envSchema = z.object({
   EMAIL_SERVER: z.string().optional(),
   EMAIL_FROM: z.string().email().optional(),
   TMDB_API_READ_TOKEN: z.string().optional(),
+  TMDB_API_KEY: z.string().optional(),
   JIKAN_BASE_URL: z.string().url().default("https://api.jikan.moe/v4"),
   LLM_API_KEY: z.string().optional(),
   LLM_MODEL: z.string().default("gemini-2.0-flash"),

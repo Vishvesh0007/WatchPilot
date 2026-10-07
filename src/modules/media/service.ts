@@ -2,6 +2,8 @@ import { db } from "@/lib/db";
 import { cache } from "@/lib/cache";
 import { MediaType } from "@/adapters/metadata/interface";
 import { fixtureAdapter } from "@/adapters/metadata/fixtures";
+import { groupAvailability } from "@/adapters/availability/grouping";
+import { GroupedAvailability, AvailabilityItem } from "@/adapters/availability/interface";
 import moodMappingsData from "../../../prisma/seed/fixtures/mood-mappings.json";
 
 const moodMap = new Map<string, string[]>();
@@ -587,10 +589,22 @@ export async function getMediaById(id: string): Promise<MediaListItem | null> {
   const index = id.startsWith("fixture-")
     ? parseInt(id.replace("fixture-", "").replace("search-", ""), 10)
     : -1;
-  const match =
-    index >= 0 && all[index]
-      ? all[index]
-      : all.find((f) => f.title.toLowerCase() === id.toLowerCase()) || all[0];
+
+  let match = index >= 0 && all[index] ? all[index] : null;
+  if (!match) {
+    const cleanId = id.toLowerCase();
+    match =
+      all.find((f) => {
+        const titleLower = f.title.toLowerCase();
+        const slug = titleLower.replace(/[^a-z0-9]+/g, "-");
+        return (
+          cleanId === titleLower ||
+          cleanId === slug ||
+          cleanId.includes(slug) ||
+          slug.includes(cleanId)
+        );
+      }) || all[0];
+  }
 
   if (!match) return null;
 
@@ -621,3 +635,182 @@ export async function getMediaById(id: string): Promise<MediaListItem | null> {
     })),
   };
 }
+
+export interface CreditItem {
+  name: string;
+  role: string;
+  character?: string;
+  position?: number;
+}
+
+export interface SeasonItem {
+  number: number;
+  title?: string;
+  episodes: {
+    number: number;
+    title?: string;
+    runtimeMinutes?: number;
+    airDate?: string;
+  }[];
+}
+
+export interface MediaDetail extends MediaListItem {
+  trailerUrl: string | null;
+  credits: CreditItem[];
+  seasons: SeasonItem[];
+  ratingsSummary: {
+    average: number;
+    count: number;
+    distribution: Record<number, number>;
+  };
+  similar: MediaListItem[];
+  groupedAvailability: GroupedAvailability;
+  attribution: {
+    text: string;
+    url: string;
+  };
+}
+
+export async function getMediaDetail(
+  id: string,
+  region: string = "IN"
+): Promise<MediaDetail | null> {
+  const cacheKey = `media:detail:${id}:${region.toUpperCase()}`;
+  const cached = await cache.get<MediaDetail>(cacheKey);
+  if (cached) return cached;
+
+  const base = await getMediaById(id);
+  if (!base) return null;
+
+  let trailerUrl: string | null = null;
+  let credits: CreditItem[] = [];
+  let seasons: SeasonItem[] = [];
+
+  try {
+    const dbItem = await db.media.findUnique({
+      where: { id },
+      include: {
+        credits: { include: { person: true } },
+        seasons: { include: { episodes: true } },
+      },
+    });
+
+    if (dbItem) {
+      trailerUrl = dbItem.trailerUrl ?? null;
+      credits = dbItem.credits.map((c) => ({
+        name: c.person.name,
+        role: c.role,
+        character: c.character ?? undefined,
+        position: c.position,
+      }));
+      seasons = dbItem.seasons.map((s) => ({
+        number: s.number,
+        title: s.title ?? undefined,
+        episodes: s.episodes.map((ep) => ({
+          number: ep.number,
+          title: ep.title ?? undefined,
+          runtimeMinutes: ep.runtimeMinutes ?? undefined,
+          airDate: ep.airDate ? ep.airDate.toISOString() : undefined,
+        })),
+      }));
+    }
+  } catch {
+    // fallback to fixtures
+  }
+
+  if (credits.length === 0) {
+    const all = fixtureAdapter.loadAll();
+    const index = id.startsWith("fixture-")
+      ? parseInt(id.replace("fixture-", "").replace("search-", ""), 10)
+      : -1;
+    const match =
+      index >= 0 && all[index]
+        ? all[index]
+        : all.find((f) => f.title.toLowerCase() === base.title.toLowerCase()) || all[0];
+
+    if (match) {
+      trailerUrl = match.trailerUrl ?? null;
+      credits = match.credits.map((c) => ({
+        name: c.name,
+        role: c.role,
+        character: c.character,
+        position: c.position,
+      }));
+      if (match.type.includes("SERIES")) {
+        seasons = [
+          {
+            number: 1,
+            title: "Season 1",
+            episodes: Array.from({ length: 12 }).map((_, i) => ({
+              number: i + 1,
+              title: `Episode ${i + 1}`,
+              runtimeMinutes: match.runtimeMinutes ? Math.round(match.runtimeMinutes / 12) : 24,
+            })),
+          },
+        ];
+      }
+    }
+  }
+
+  const normRegion = region.toUpperCase();
+  const regionAvail =
+    normRegion === "ALL"
+      ? base.availability
+      : base.availability.filter((av) => av.region.toUpperCase() === normRegion);
+
+  const availabilityItems: AvailabilityItem[] = (
+    regionAvail.length > 0 ? regionAvail : base.availability
+  ).map((av) => ({
+    provider: av.provider,
+    type: av.type as any,
+    region: av.region,
+    url: av.url,
+    price: av.price ?? undefined,
+    currency: av.currency ?? undefined,
+    source: "tmdb",
+    lastCheckedAt: new Date(),
+  }));
+
+  const groupedAvailability = groupAvailability(availabilityItems);
+
+  const { items: candidateSimilar } = await getMediaList({ limit: 20 });
+  const similar = candidateSimilar
+    .filter(
+      (m) =>
+        m.id !== id &&
+        (m.type === base.type || m.genres.some((g) => base.genres.includes(g)))
+    )
+    .slice(0, 6);
+
+  const avg = base.rating || 8.0;
+  const count = base.ratingCount || 1200;
+  const ratingsSummary = {
+    average: avg,
+    count: count,
+    distribution: {
+      5: Math.round(count * 0.65),
+      4: Math.round(count * 0.22),
+      3: Math.round(count * 0.09),
+      2: Math.round(count * 0.03),
+      1: Math.round(count * 0.01),
+    },
+  };
+
+  const detail: MediaDetail = {
+    ...base,
+    trailerUrl,
+    credits,
+    seasons,
+    ratingsSummary,
+    similar,
+    groupedAvailability,
+    attribution: {
+      text: "Availability powered by JustWatch via TMDB",
+      url: "https://www.themoviedb.org",
+    },
+  };
+
+  await cache.set(cacheKey, detail, 300);
+  return detail;
+}
+

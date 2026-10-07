@@ -1,11 +1,53 @@
-import { Shield, Film, AlertTriangle, Users, Database } from "lucide-react";
+import Link from "next/link";
+import {
+  Shield,
+  Film,
+  AlertTriangle,
+  Database,
+  Image as ImageIcon,
+  Tv,
+  History,
+  ArrowRight,
+  ShieldCheck,
+} from "lucide-react";
 
 export default function AdminDashboardPage() {
-  const stats = [
-    { label: "Catalog Titles", value: "0", icon: Film, note: "Sprint 1 Catalog Pending" },
-    { label: "Open Reports", value: "0", icon: AlertTriangle, note: "Zero infractions" },
-    { label: "Active Users", value: "1", icon: Users, note: "Local Administrator" },
-    { label: "Legal Providers", value: "7", icon: Database, note: "Configured allowlist" },
+  const quickActions = [
+    {
+      title: "Catalog Titles",
+      desc: "Manage title metadata, locked fields, and visibility.",
+      href: "/admin/titles",
+      icon: Film,
+      badge: "Sprint 2 Active",
+    },
+    {
+      title: "Where to Watch",
+      desc: "Add legal watch links with strict server-side allowlist checks.",
+      href: "/admin/availability",
+      icon: Tv,
+      badge: "Allowlist Enforced",
+    },
+    {
+      title: "Image Assets",
+      desc: "Register posters & backdrops with mandatory alt text & crop preview.",
+      href: "/admin/images",
+      icon: ImageIcon,
+      badge: "Alt Text Required",
+    },
+    {
+      title: "Providers & Domains",
+      desc: "Manage approved streaming services and ProviderDomain allowlist.",
+      href: "/admin/providers",
+      icon: Database,
+      badge: "Admin Only",
+    },
+    {
+      title: "Audit Log Trail",
+      desc: "Review immutable staff mutation records and security events.",
+      href: "/admin/audit-log",
+      icon: History,
+      badge: "Audited",
+    },
   ];
 
   return (
@@ -13,44 +55,58 @@ export default function AdminDashboardPage() {
       <div className="flex flex-col gap-1 border-b border-border pb-4">
         <h1 className="font-display text-2xl font-bold tracking-tight text-text flex items-center gap-2">
           <Shield className="w-6 h-6 text-accent" />
-          <span>Admin Dashboard</span>
+          <span>Admin-Lite Dashboard</span>
         </h1>
         <p className="text-xs text-muted">
-          WatchPilot Content Management & Compliance Panel (Sprint 0 Foundation).
+          WatchPilot Content Management, Availability Verification, and Compliance Panel.
         </p>
       </div>
 
-      {/* Stats Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {stats.map((stat) => {
-          const Icon = stat.icon;
+      {/* Legal & Policy Compliance Banner */}
+      <div className="p-4 rounded-card border border-accent/20 bg-accent/5 flex items-start gap-3 text-xs">
+        <ShieldCheck className="w-5 h-5 text-accent flex-shrink-0 mt-0.5" />
+        <div className="flex flex-col gap-1 text-muted leading-relaxed">
+          <span className="font-semibold text-text">Zero-Piracy Lawful Distribution Guarantee</span>
+          <p>
+            WatchPilot strictly forbids unauthorized file distribution, illicit file transfers, or
+            proxying of video streams. All availability links must point directly to verified,
+            allowlisted provider destinations with region tags and freshness timestamps.
+          </p>
+        </div>
+      </div>
+
+      {/* Quick Navigation Cards */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        {quickActions.map((act) => {
+          const Icon = act.icon;
           return (
-            <div
-              key={stat.label}
-              className="p-5 rounded-card border border-border bg-surface flex flex-col gap-2"
+            <Link
+              key={act.href}
+              href={act.href}
+              className="p-5 rounded-card border border-border bg-surface hover:border-accent/40 hover:bg-surface-2 transition-all flex flex-col justify-between gap-4 group"
             >
-              <div className="flex items-center justify-between text-muted">
-                <span className="text-xs font-medium">{stat.label}</span>
-                <Icon className="w-4 h-4 text-accent" />
+              <div className="flex flex-col gap-2">
+                <div className="flex items-center justify-between">
+                  <div className="p-2 rounded bg-accent/10 text-accent">
+                    <Icon className="w-5 h-5" />
+                  </div>
+                  <span className="px-2 py-0.5 rounded text-[10px] font-medium bg-surface-2 text-muted border border-border">
+                    {act.badge}
+                  </span>
+                </div>
+                <h2 className="font-display font-semibold text-text text-sm group-hover:text-accent transition-colors">
+                  {act.title}
+                </h2>
+                <p className="text-xs text-muted leading-relaxed">{act.desc}</p>
               </div>
-              <span className="font-display text-2xl font-bold text-text tabular-nums">
-                {stat.value}
-              </span>
-              <span className="text-[11px] text-faint">{stat.note}</span>
-            </div>
+
+              <div className="flex items-center gap-1.5 text-xs font-medium text-accent">
+                <span>Manage</span>
+                <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
+              </div>
+            </Link>
           );
         })}
-      </div>
-
-      {/* Legal & Policy Compliance Reminder */}
-      <div className="p-4 rounded-card border border-accent/20 bg-accent/5 flex flex-col gap-1.5 text-xs">
-        <div className="flex items-center gap-2 font-semibold text-accent">
-          <AlertTriangle className="w-4 h-4" />
-          <span>Non-Negotiable Compliance Guardrail</span>
-        </div>
-        <p className="text-muted leading-relaxed">
-          WatchPilot strictly forbids unauthorized file distribution, torrents, magnet links, or proxying of video streams. All availability links must point directly to verified, allowlisted provider destinations with region tags and freshness timestamps.
-        </p>
       </div>
     </div>
   );

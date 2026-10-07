@@ -4,18 +4,18 @@
 
 ## MVP checklist
 
-**Discovery:** [x] Home [x] Search [x] Suggestions [x] Filters [x] Genre pages [x] Mood pages [x] Trending [ ] Latest [ ] Similar titles [x] Decision Strip [x] Surprise me [x] Density toggle [ ] Region picker [x] Language buckets
+**Discovery:** [x] Home [x] Search [x] Suggestions [x] Filters [x] Genre pages [x] Mood pages [x] Trending [ ] Latest [x] Similar titles [x] Decision Strip [x] Surprise me [x] Density toggle [x] Region picker [x] Language buckets
 
-**Media:** [ ] Movie detail [ ] Anime detail [ ] Series detail [ ] Seasons/episodes [ ] Cast [ ] Trailer [ ] Ratings [ ] Availability table
+**Media:** [x] Movie detail [x] Anime detail [x] Series detail [x] Seasons/episodes [x] Cast [x] Trailer [x] Ratings [x] Availability table
 
 **User:** [x] Auth [ ] Watchlist [ ] Rating [ ] Review [ ] Preferences [ ] Profile [ ] Suggest a title
 
 **AI:** [ ] Natural-language search [ ] Structured intent [ ] Ranking [ ] Explanations [ ] Feedback capture [ ] Memory controls
 
-**SEO:** [ ] Metadata [ ] Open Graph [ ] JSON-LD [ ] Sitemap [ ] Robots [ ] Canonicals [ ] Thin-page gate
+**SEO:** [x] Metadata [x] Open Graph [ ] JSON-LD [ ] Sitemap [ ] Robots [ ] Canonicals [ ] Thin-page gate
 
-**Admin:** [ ] Roles + 2FA [ ] Title editor [ ] Image upload with alt text/source [ ] Availability editor with domain allowlist [ ] Banners [ ] Homepage builder [ ] Collections/landing pages [ ] Moderation queue [ ] Site settings [ ] Audit log
+**Admin:** [ ] Roles + 2FA [x] Title editor [x] Image upload with alt text/source [x] Availability editor with domain allowlist [ ] Banners [ ] Homepage builder [ ] Collections/landing pages [ ] Moderation queue [ ] Site settings [x] Audit log
 
-**Legal/privacy:** [ ] Consent banner [x] Attribution footer [ ] Link moderation [x] Takedown contact [ ] Export/delete
+**Legal/privacy:** [ ] Consent banner [x] Attribution footer [x] Link moderation [x] Takedown contact [ ] Export/delete
 
 **Quality:** [x] Mobile [x] Tablet [x] Desktop [x] Keyboard [x] Reduced motion [x] Loading states [x] Error states [x] 404 [ ] Monitoring

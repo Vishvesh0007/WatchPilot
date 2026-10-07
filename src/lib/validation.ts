@@ -67,3 +67,20 @@ export function handleApiError(err: unknown): NextResponse<ApiErrorEnvelope> {
   const message = err instanceof Error ? err.message : "An unexpected server error occurred.";
   return createErrorResponse("INTERNAL_ERROR", message, 500);
 }
+
+export function formatApiError(
+  code: string,
+  message: string,
+  details?: string[] | ApiErrorDetail[]
+) {
+  const structuredDetails = details?.map((d) => (typeof d === "string" ? { message: d } : d));
+  return {
+    error: {
+      code,
+      message,
+      details: structuredDetails,
+    },
+    message,
+    details: details?.map((d) => (typeof d === "string" ? d : d.message)),
+  };
+}
