@@ -1,0 +1,369 @@
+{
+  "titles": [
+    {
+      "type": "ANIME_MOVIE",
+      "title": "Your Name.",
+      "originalTitle": "君の名は。",
+      "synopsis": "Two high schoolers who have never met discover they are swapping bodies across time and space, forging an emotional connection while racing against impending catastrophe.",
+      "releaseDate": "2016-08-26",
+      "runtimeMinutes": 107,
+      "originCountry": "JP",
+      "rating": 8.8,
+      "ratingCount": 610000,
+      "popularity": 96.5,
+      "posterUrl": "https://image.tmdb.org/t/p/w500/q719jXXEzOoYaps6qFsC8llRaQ.jpg",
+      "backdropUrl": "https://image.tmdb.org/t/p/original/dIWwZW7dJJ1qC6CFsVjYBD5CEao.jpg",
+      "trailerUrl": "https://www.youtube.com/watch?v=xU47nhruN-Q",
+      "externalIds": { "mal": 32281, "tmdb": 372058 },
+      "genres": ["animation", "romance", "drama", "fantasy"],
+      "languages": [
+        { "code": "ja", "kind": "original" },
+        { "code": "en", "kind": "dub" },
+        { "code": "hi", "kind": "dub" }
+      ],
+      "credits": [
+        { "name": "Makoto Shinkai", "role": "director", "position": 0 },
+        { "name": "CoMix Wave Films", "role": "studio", "position": 1 }
+      ],
+      "aliases": [
+        { "alias": "Kimi no Na wa.", "locale": "ja-ro" },
+        { "alias": "Kimi no Na wa", "locale": "en" }
+      ],
+      "availability": [
+        {
+          "provider": "Crunchyroll",
+          "type": "SUBSCRIPTION",
+          "region": "IN",
+          "url": "https://www.crunchyroll.com/series/GEXH3W49E/your-name",
+          "quality": "HD",
+          "audio": "Japanese, English"
+        },
+        {
+          "provider": "Apple TV",
+          "type": "RENT",
+          "region": "IN",
+          "url": "https://tv.apple.com/in/movie/your-name/umc.cmc.3y4p85v9d60pksv634j1h3j3",
+          "price": 120,
+          "currency": "INR"
+        }
+      ]
+    },
+    {
+      "type": "ANIME_MOVIE",
+      "title": "Spirited Away",
+      "originalTitle": "千と千尋の神隠し",
+      "synopsis": "A sullen 10-year-old girl wanders into a magical world ruled by gods, witches, and spirits, where humans are changed into beasts.",
+      "releaseDate": "2001-07-20",
+      "runtimeMinutes": 125,
+      "originCountry": "JP",
+      "rating": 8.6,
+      "ratingCount": 850000,
+      "popularity": 94.0,
+      "posterUrl": "https://image.tmdb.org/t/p/w500/39wmItIWsg5sZMyRUHLkWBcuVCM.jpg",
+      "backdropUrl": "https://image.tmdb.org/t/p/original/bSXfSemFtBBBf0vISAwhdV326JJ.jpg",
+      "trailerUrl": "https://www.youtube.com/watch?v=ByXuk9QqQkk",
+      "externalIds": { "mal": 199, "tmdb": 129 },
+      "genres": ["animation", "fantasy", "adventure", "family"],
+      "languages": [
+        { "code": "ja", "kind": "original" },
+        { "code": "en", "kind": "dub" },
+        { "code": "hi", "kind": "dub" }
+      ],
+      "credits": [
+        { "name": "Hayao Miyazaki", "role": "director", "position": 0 },
+        { "name": "Studio Ghibli", "role": "studio", "position": 1 }
+      ],
+      "aliases": [{ "alias": "Sen to Chihiro no Kamikakushi", "locale": "ja-ro" }],
+      "availability": [
+        {
+          "provider": "Netflix",
+          "type": "SUBSCRIPTION",
+          "region": "IN",
+          "url": "https://www.netflix.com/title/60023642",
+          "quality": "HD",
+          "audio": "Japanese, English, Hindi"
+        }
+      ]
+    },
+    {
+      "type": "ANIME_MOVIE",
+      "title": "Suzume",
+      "originalTitle": "すずめの戸締まり",
+      "synopsis": "A 17-year-old girl teams up with a mysterious young man to travel across disaster-stricken Japan closing mystical doors that release catastrophe.",
+      "releaseDate": "2022-11-11",
+      "runtimeMinutes": 122,
+      "originCountry": "JP",
+      "rating": 8.3,
+      "ratingCount": 180000,
+      "popularity": 89.2,
+      "posterUrl": "https://image.tmdb.org/t/p/w500/vIewhmrqqs77U9Fp54Z3Vq49E10.jpg",
+      "backdropUrl": "https://image.tmdb.org/t/p/original/fm6K9vYqq0bsh59rmvI4wWc2aK5.jpg",
+      "trailerUrl": "https://www.youtube.com/watch?v=63x0B_Fk0h4",
+      "externalIds": { "mal": 50594, "tmdb": 916224 },
+      "genres": ["animation", "adventure", "fantasy", "drama"],
+      "languages": [
+        { "code": "ja", "kind": "original" },
+        { "code": "hi", "kind": "dub" }
+      ],
+      "credits": [
+        { "name": "Makoto Shinkai", "role": "director", "position": 0 },
+        { "name": "CoMix Wave Films", "role": "studio", "position": 1 }
+      ],
+      "aliases": [{ "alias": "Suzume no Tojimari", "locale": "ja-ro" }],
+      "availability": [
+        {
+          "provider": "Netflix",
+          "type": "SUBSCRIPTION",
+          "region": "IN",
+          "url": "https://www.netflix.com/title/81699742",
+          "quality": "4K",
+          "audio": "Japanese, Hindi, English"
+        },
+        {
+          "provider": "Crunchyroll",
+          "type": "SUBSCRIPTION",
+          "region": "IN",
+          "url": "https://www.crunchyroll.com/series/GZHMS3WN7/suzume",
+          "quality": "HD"
+        }
+      ]
+    },
+    {
+      "type": "ANIME_SERIES",
+      "title": "Attack on Titan",
+      "originalTitle": "進撃の巨人",
+      "synopsis": "Humanity lives inside cities surrounded by enormous walls that protect them from gigantic man-eating humanoids referred to as Titans.",
+      "releaseDate": "2013-04-07",
+      "runtimeMinutes": 24,
+      "originCountry": "JP",
+      "rating": 9.1,
+      "ratingCount": 1100000,
+      "popularity": 99.1,
+      "posterUrl": "https://image.tmdb.org/t/p/w500/hTP1DtLGFamjfu8WqjnuQdP1n4i.jpg",
+      "backdropUrl": "https://image.tmdb.org/t/p/original/hP9g52x1Z26t2c8lGgK31p7fQv.jpg",
+      "externalIds": { "mal": 16498, "tmdb": 1429 },
+      "genres": ["action", "fantasy", "drama", "thriller", "psychological"],
+      "languages": [
+        { "code": "ja", "kind": "original" },
+        { "code": "en", "kind": "dub" },
+        { "code": "hi", "kind": "dub" }
+      ],
+      "credits": [
+        { "name": "Wit Studio", "role": "studio", "position": 0 },
+        { "name": "MAPPA", "role": "studio", "position": 1 }
+      ],
+      "aliases": [{ "alias": "Shingeki no Kyojin", "locale": "ja-ro" }, { "alias": "AOT", "locale": "en" }],
+      "availability": [
+        {
+          "provider": "Crunchyroll",
+          "type": "SUBSCRIPTION",
+          "region": "IN",
+          "url": "https://www.crunchyroll.com/series/GR751KNZY/attack-on-titan",
+          "quality": "HD"
+        },
+        {
+          "provider": "Prime Video",
+          "type": "SUBSCRIPTION",
+          "region": "IN",
+          "url": "https://www.primevideo.com/detail/0S8G5G57S62T",
+          "quality": "HD"
+        }
+      ]
+    },
+    {
+      "type": "ANIME_SERIES",
+      "title": "Frieren: Beyond Journey's End",
+      "originalTitle": "葬送のフリーレン",
+      "synopsis": "An elf mage must come to terms with the fleeting lives of her human companions decades after they vanquished the Demon King together.",
+      "releaseDate": "2023-09-29",
+      "runtimeMinutes": 24,
+      "originCountry": "JP",
+      "rating": 9.2,
+      "ratingCount": 340000,
+      "popularity": 98.4,
+      "posterUrl": "https://image.tmdb.org/t/p/w500/dqzenchTd7lp5zht7BdlqM7RBPd.jpg",
+      "backdropUrl": "https://image.tmdb.org/t/p/original/4uB1wW9vP7RjZ7aE89C33mKz8qH.jpg",
+      "externalIds": { "mal": 52991, "tmdb": 209867 },
+      "genres": ["adventure", "drama", "fantasy", "animation"],
+      "languages": [
+        { "code": "ja", "kind": "original" },
+        { "code": "en", "kind": "dub" }
+      ],
+      "credits": [{ "name": "Madhouse", "role": "studio", "position": 0 }],
+      "aliases": [{ "alias": "Sousou no Frieren", "locale": "ja-ro" }],
+      "availability": [
+        {
+          "provider": "Crunchyroll",
+          "type": "SUBSCRIPTION",
+          "region": "IN",
+          "url": "https://www.crunchyroll.com/series/GG5H5XQW4/frieren-beyond-journeys-end",
+          "quality": "HD"
+        },
+        {
+          "provider": "Netflix",
+          "type": "SUBSCRIPTION",
+          "region": "IN",
+          "url": "https://www.netflix.com/title/81726901",
+          "quality": "HD"
+        }
+      ]
+    },
+    {
+      "type": "MOVIE",
+      "title": "Interstellar",
+      "originalTitle": "Interstellar",
+      "synopsis": "When Earth becomes uninhabitable in the future, a farmer and ex-NASA pilot, Joseph Cooper, is tasked to pilot a spacecraft along with a team of researchers to find a new planet for humans.",
+      "releaseDate": "2014-11-05",
+      "runtimeMinutes": 169,
+      "originCountry": "US",
+      "rating": 8.7,
+      "ratingCount": 2100000,
+      "popularity": 97.8,
+      "posterUrl": "https://image.tmdb.org/t/p/w500/gEU2QniE6E77NI6lCU6MxlNBvIx.jpg",
+      "backdropUrl": "https://image.tmdb.org/t/p/original/rAiYTsqJJR0KP8UN8vJjZ9rU0t8.jpg",
+      "externalIds": { "tmdb": 157336, "imdb": "tt0816692" },
+      "genres": ["adventure", "drama", "sci-fi"],
+      "languages": [
+        { "code": "en", "kind": "original" },
+        { "code": "hi", "kind": "dub" }
+      ],
+      "credits": [
+        { "name": "Christopher Nolan", "role": "director", "position": 0 },
+        { "name": "Matthew McConaughey", "role": "actor", "character": "Cooper", "position": 1 },
+        { "name": "Anne Hathaway", "role": "actor", "character": "Brand", "position": 2 }
+      ],
+      "aliases": [],
+      "availability": [
+        {
+          "provider": "Prime Video",
+          "type": "SUBSCRIPTION",
+          "region": "IN",
+          "url": "https://www.primevideo.com/detail/0I4Q46W6Q6K8",
+          "quality": "4K",
+          "audio": "English, Hindi"
+        },
+        {
+          "provider": "Apple TV",
+          "type": "RENT",
+          "region": "IN",
+          "url": "https://tv.apple.com/in/movie/interstellar/umc.cmc.3e5g6g6h7i8j",
+          "price": 120,
+          "currency": "INR"
+        }
+      ]
+    },
+    {
+      "type": "MOVIE",
+      "title": "Inception",
+      "originalTitle": "Inception",
+      "synopsis": "A thief who steals corporate secrets through the use of dream-sharing technology is given the inverse task of planting an idea into the mind of a C.E.O.",
+      "releaseDate": "2010-07-15",
+      "runtimeMinutes": 148,
+      "originCountry": "US",
+      "rating": 8.8,
+      "ratingCount": 2400000,
+      "popularity": 97.2,
+      "posterUrl": "https://image.tmdb.org/t/p/w500/ljsZTbVsrQSqZgWeep2B1QiDKuh.jpg",
+      "backdropUrl": "https://image.tmdb.org/t/p/original/s3TBrRGB1iav7gFOCNx3H31MoES.jpg",
+      "externalIds": { "tmdb": 27205, "imdb": "tt1375666" },
+      "genres": ["action", "sci-fi", "thriller", "psychological"],
+      "languages": [
+        { "code": "en", "kind": "original" },
+        { "code": "hi", "kind": "dub" }
+      ],
+      "credits": [
+        { "name": "Christopher Nolan", "role": "director", "position": 0 },
+        { "name": "Leonardo DiCaprio", "role": "actor", "character": "Cobb", "position": 1 }
+      ],
+      "aliases": [],
+      "availability": [
+        {
+          "provider": "Netflix",
+          "type": "SUBSCRIPTION",
+          "region": "IN",
+          "url": "https://www.netflix.com/title/70131314",
+          "quality": "4K",
+          "audio": "English, Hindi"
+        }
+      ]
+    },
+    {
+      "type": "MOVIE",
+      "title": "3 Idiots",
+      "originalTitle": "3 Idiots",
+      "synopsis": "Two friends embark on a quest for a lost buddy. On this journey, they reminisce about their college days and remember their friend who inspired them to think differently.",
+      "releaseDate": "2009-12-25",
+      "runtimeMinutes": 170,
+      "originCountry": "IN",
+      "rating": 8.4,
+      "ratingCount": 420000,
+      "popularity": 92.5,
+      "posterUrl": "https://image.tmdb.org/t/p/w500/66A9MqXOyVFCssoloscw79z8OtQ.jpg",
+      "backdropUrl": "https://image.tmdb.org/t/p/original/u7kuU3W7W1w87aXyZ0T6bM4jWq2.jpg",
+      "externalIds": { "tmdb": 20453, "imdb": "tt1187043" },
+      "genres": ["comedy", "drama"],
+      "languages": [{ "code": "hi", "kind": "original" }],
+      "credits": [
+        { "name": "Rajkumar Hirani", "role": "director", "position": 0 },
+        { "name": "Aamir Khan", "role": "actor", "character": "Rancho", "position": 1 },
+        { "name": "R. Madhavan", "role": "actor", "character": "Farhan", "position": 2 }
+      ],
+      "aliases": [],
+      "availability": [
+        {
+          "provider": "Prime Video",
+          "type": "SUBSCRIPTION",
+          "region": "IN",
+          "url": "https://www.primevideo.com/detail/0Q4X4W5J8K9",
+          "quality": "HD",
+          "audio": "Hindi"
+        }
+      ]
+    },
+    {
+      "type": "MOVIE",
+      "title": "RRR",
+      "originalTitle": "రౌద్రం రణం రుధిరం",
+      "synopsis": "A fearless revolutionary and an officer in the British force, who once shared a deep bond, decide to join forces and embark on an inspiring journey for their nation's freedom.",
+      "releaseDate": "2022-03-24",
+      "runtimeMinutes": 187,
+      "originCountry": "IN",
+      "rating": 8.0,
+      "ratingCount": 160000,
+      "popularity": 93.0,
+      "posterUrl": "https://image.tmdb.org/t/p/w500/wE0q2oxjBqTvhKk4xGkP4N6z7L1.jpg",
+      "backdropUrl": "https://image.tmdb.org/t/p/original/v8Zp5R1Q2f5yL3fQ2z8s9Xw0W7J.jpg",
+      "externalIds": { "tmdb": 579974, "imdb": "tt8178634" },
+      "genres": ["action", "drama"],
+      "languages": [
+        { "code": "te", "kind": "original" },
+        { "code": "hi", "kind": "dub" },
+        { "code": "en", "kind": "dub" }
+      ],
+      "credits": [
+        { "name": "S.S. Rajamouli", "role": "director", "position": 0 },
+        { "name": "N.T. Rama Rao Jr.", "role": "actor", "position": 1 },
+        { "name": "Ram Charan", "role": "actor", "position": 2 }
+      ],
+      "aliases": [{ "alias": "Roudram Ranam Rudhiram", "locale": "te" }],
+      "availability": [
+        {
+          "provider": "Netflix",
+          "type": "SUBSCRIPTION",
+          "region": "IN",
+          "url": "https://www.netflix.com/title/81476453",
+          "quality": "4K",
+          "audio": "Hindi, English"
+        },
+        {
+          "provider": "Disney+ Hotstar",
+          "type": "SUBSCRIPTION",
+          "region": "IN",
+          "url": "https://www.hotstar.com/movies/rrr",
+          "quality": "4K",
+          "audio": "Telugu, Tamil, Malayalam, Kannada"
+        }
+      ]
+    }
+  ]
+}

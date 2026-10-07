@@ -1,85 +1,78 @@
-import { brand } from "@/config/brand";
-import { MediaCardSkeleton } from "@/components/ui/Skeleton";
-import { Sparkles, Compass, Clock, Clapperboard } from "lucide-react";
+import { getMediaList, getTaxonomies, getCatalogCounts } from "@/modules/media/service";
+import { DecisionStrip } from "@/components/discovery/DecisionStrip";
+import { TrendingStrip } from "@/components/discovery/TrendingStrip";
+import { CatalogExplorer } from "@/components/discovery/CatalogExplorer";
+import { Film, Sparkles } from "lucide-react";
 
-export default function HomePage() {
+export const dynamic = "force-dynamic";
+
+export default async function HomePage() {
+  const [counts, trendingRes, catalogRes, taxonomies] = await Promise.all([
+    getCatalogCounts(),
+    getMediaList({ sort: "trending", limit: 12 }),
+    getMediaList({ sort: "trending", limit: 24 }),
+    getTaxonomies(),
+  ]);
+
   return (
     <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-8 flex flex-col gap-10">
-      {/* Hero / Decision Strip Banner Shell */}
+      {/* Page Header with Live Counts */}
       <section
-        aria-label="Decision Strip Preview"
-        className="w-full rounded-dialog border border-border bg-surface p-6 sm:p-8 flex flex-col gap-6 relative overflow-hidden"
+        aria-label="Welcome and catalog status"
+        className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border pb-6"
       >
-        <div className="flex flex-col gap-2 max-w-xl">
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-chip bg-accent/10 border border-accent/20 text-accent text-xs font-medium w-fit">
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>Decision Strip</span>
+        <div className="flex flex-col gap-1.5">
+          <div className="flex items-center gap-2">
+            <span className="p-1 rounded-ctl bg-accent/15 text-accent">
+              <Film className="w-4 h-4" />
+            </span>
+            <span className="text-xs font-semibold uppercase tracking-wider text-accent">
+              Lawful Discovery Engine
+            </span>
           </div>
           <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-text">
-            Stop scrolling. Start watching.
+            Find what to watch, legally.
           </h1>
-          <p className="text-sm text-muted">
-            Tell us your mood and available time. We find the single best title and where to watch it legally.
+          <p className="text-xs sm:text-sm text-muted max-w-xl">
+            Streamlined movie and anime discovery. Verified legal availability, direct playback
+            pages, zero piracy links.
           </p>
         </div>
 
-        {/* Decision Strip Interactive Shell */}
-        <div className="flex flex-wrap items-center gap-3 pt-2">
-          <div className="flex items-center gap-2 text-xs text-muted font-medium">
-            <Compass className="w-4 h-4 text-accent" />
-            <span>I feel:</span>
+        {/* Live Counts Badge */}
+        <div className="flex items-center gap-4 p-3 rounded-card border border-border bg-surface text-xs self-start sm:self-auto shadow-sm">
+          <div className="flex flex-col">
+            <span className="font-display font-bold text-base sm:text-lg text-text tabular-nums">
+              {counts.total}
+            </span>
+            <span className="text-[11px] text-muted">Verified Titles</span>
           </div>
-          <div className="flex flex-wrap gap-2">
-            {["Funny", "Tense", "Emotional", "Mind-Bending", "Lighthearted"].map((mood) => (
-              <button
-                key={mood}
-                className="px-3 py-1.5 text-xs font-medium rounded-chip border border-border bg-surface-2 text-text hover:border-accent hover:text-accent transition-colors"
-              >
-                {mood}
-              </button>
-            ))}
+          <div className="w-px h-8 bg-border" />
+          <div className="flex flex-col">
+            <span className="font-display font-bold text-base sm:text-lg text-accent tabular-nums flex items-center gap-1">
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>+{counts.addedThisWeek}</span>
+            </span>
+            <span className="text-[11px] text-muted">Added This Week</span>
           </div>
-
-          <div className="flex items-center gap-2 text-xs text-muted font-medium ml-0 sm:ml-4">
-            <Clock className="w-4 h-4 text-cue" />
-            <span>I have:</span>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {["90 min", "2 hours", "Anytime"].map((time) => (
-              <button
-                key={time}
-                className="px-3 py-1.5 text-xs font-medium rounded-chip border border-border bg-surface-2 text-text hover:border-cue hover:text-cue transition-colors"
-              >
-                {time}
-              </button>
-            ))}
-          </div>
-
-          <button className="sm:ml-auto px-5 py-2 text-xs font-semibold rounded-ctl bg-accent text-accent-ink hover:opacity-95 transition-opacity">
-            Find me something
-          </button>
         </div>
       </section>
 
-      {/* Trending Rail Shell */}
-      <section aria-label="Trending Catalog Shell" className="flex flex-col gap-4">
-        <div className="flex items-center justify-between border-b border-border pb-3">
-          <div className="flex items-center gap-2">
-            <Clapperboard className="w-4 h-4 text-accent" />
-            <h2 className="font-display font-semibold text-base sm:text-lg text-text">
-              Trending Releases (Sprint 1 Preview)
-            </h2>
-          </div>
-          <span className="text-xs text-faint">Catalog index loading...</span>
-        </div>
+      {/* Decision Strip */}
+      <DecisionStrip candidates={catalogRes.items} />
 
-        {/* Skeleton Grid */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4 sm:gap-6">
-          {Array.from({ length: 6 }).map((_, i) => (
-            <MediaCardSkeleton key={i} />
-          ))}
-        </div>
-      </section>
+      {/* Trending Strip */}
+      <TrendingStrip items={trendingRes.items} />
+
+      {/* Main Catalog Explorer (DiscoveryRail + Grid + Sort + Density + Filters) */}
+      <CatalogExplorer
+        initialItems={catalogRes.items}
+        initialPagination={catalogRes.pagination}
+        genres={taxonomies.genres}
+        languages={taxonomies.languages}
+        moods={taxonomies.moods}
+        title="All Catalog Titles"
+      />
     </div>
   );
 }

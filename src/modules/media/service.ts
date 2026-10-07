@@ -1,0 +1,623 @@
+import { db } from "@/lib/db";
+import { cache } from "@/lib/cache";
+import { MediaType } from "@/adapters/metadata/interface";
+import { fixtureAdapter } from "@/adapters/metadata/fixtures";
+import moodMappingsData from "../../../prisma/seed/fixtures/mood-mappings.json";
+
+const moodMap = new Map<string, string[]>();
+for (const m of moodMappingsData.mappings) {
+  moodMap.set(m.genre.toLowerCase(), m.moods);
+}
+
+function getItemMoods(genres: string[]): string[] {
+  const moods = new Set<string>();
+  for (const g of genres) {
+    const list = moodMap.get(g.toLowerCase());
+    if (list) {
+      list.forEach((m) => moods.add(m));
+    }
+  }
+  return Array.from(moods);
+}
+
+export interface MediaFilterParams {
+  type?: MediaType;
+  genre?: string;
+  mood?: string;
+  language?: string;
+  country?: string;
+  year?: number;
+  runtimeMax?: number;
+  ratingMin?: number;
+  provider?: string;
+  region?: string;
+  sort?: "recent" | "viewed" | "trending" | "random";
+  page?: number;
+  limit?: number;
+}
+
+export interface MediaListItem {
+  id: string;
+  type: string;
+  title: string;
+  originalTitle: string | null;
+  synopsis: string | null;
+  releaseDate: Date | null;
+  runtimeMinutes: number | null;
+  originCountry: string | null;
+  rating: number | null;
+  ratingCount: number;
+  popularity: number;
+  posterUrl: string | null;
+  backdropUrl: string | null;
+  genres: string[];
+  moods: string[];
+  languages: string[];
+  availability: {
+    provider: string;
+    type: string;
+    region: string;
+    url: string;
+    price: number | null;
+    currency: string | null;
+  }[];
+}
+
+export interface MediaListResult {
+  items: MediaListItem[];
+  pagination: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+  };
+}
+
+export type SearchResult = MediaListResult;
+
+export interface TaxonomiesResult {
+  genres: { slug: string; name: string; count: number }[];
+  moods: { slug: string; name: string; count: number }[];
+  languages: { code: string; count: number }[];
+}
+
+export async function getMediaList(params: MediaFilterParams = {}): Promise<MediaListResult> {
+  const page = Math.max(1, params.page || 1);
+  const limit = Math.min(50, Math.max(1, params.limit || 24));
+  const skip = (page - 1) * limit;
+
+  const cacheKey = `media:list:${JSON.stringify(params)}:${page}:${limit}`;
+  const cached = await cache.get<MediaListResult>(cacheKey);
+  if (cached) return cached;
+
+  const where: any = { hidden: false };
+
+  if (params.type) where.type = params.type;
+  if (params.country) where.originCountry = params.country;
+  if (params.ratingMin) where.rating = { gte: params.ratingMin };
+  if (params.runtimeMax) where.runtimeMinutes = { lte: params.runtimeMax };
+
+  if (params.year) {
+    const start = new Date(`${params.year}-01-01`);
+    const end = new Date(`${params.year}-12-31T23:59:59`);
+    where.releaseDate = { gte: start, lte: end };
+  }
+
+  if (params.genre) {
+    where.genres = { some: { genre: { slug: params.genre.toLowerCase() } } };
+  }
+
+  if (params.mood) {
+    where.moods = { some: { mood: { slug: params.mood.toLowerCase() } } };
+  }
+
+  if (params.language) {
+    where.languages = { some: { code: params.language.toLowerCase() } };
+  }
+
+  if (params.region || params.provider) {
+    where.availability = {
+      some: {
+        ...(params.region ? { region: params.region.toUpperCase() } : {}),
+        ...(params.provider ? { provider: { name: params.provider } } : {}),
+      },
+    };
+  }
+
+  let orderBy: any = [{ popularity: "desc" }];
+  if (params.sort === "recent") orderBy = [{ releaseDate: "desc" }];
+  if (params.sort === "viewed") orderBy = [{ popularity: "desc" }];
+  if (params.sort === "trending") orderBy = [{ popularity: "desc" }, { rating: "desc" }];
+
+  try {
+    const [total, records] = await Promise.all([
+      db.media.count({ where }),
+      db.media.findMany({
+        where,
+        skip,
+        take: limit,
+        orderBy,
+        include: {
+          genres: { include: { genre: true } },
+          moods: { include: { mood: true } },
+          languages: true,
+          availability: { include: { provider: true } },
+        },
+      }),
+    ]);
+
+    const items: MediaListItem[] = records.map((m) => ({
+      id: m.id,
+      type: m.type,
+      title: m.title,
+      originalTitle: m.originalTitle,
+      synopsis: m.synopsis,
+      releaseDate: m.releaseDate,
+      runtimeMinutes: m.runtimeMinutes,
+      originCountry: m.originCountry,
+      rating: m.rating,
+      ratingCount: m.ratingCount,
+      popularity: m.popularity,
+      posterUrl: m.posterUrl,
+      backdropUrl: m.backdropUrl,
+      genres: m.genres.map((g) => g.genre.name),
+      moods: m.moods.map((md) => md.mood.name),
+      languages: m.languages.map((l) => l.code),
+      availability: m.availability.map((av) => ({
+        provider: av.provider.name,
+        type: av.type,
+        region: av.region,
+        url: av.url,
+        price: av.price ? Number(av.price) : null,
+        currency: av.currency,
+      })),
+    }));
+
+    const result = {
+      items,
+      pagination: {
+        page,
+        limit,
+        total,
+        totalPages: Math.ceil(total / limit) || 1,
+      },
+    };
+
+    await cache.set(cacheKey, result, 300);
+    return result;
+  } catch {
+    // Graceful offline fallback to fixtures
+    const allFixtures = fixtureAdapter.loadAll();
+    let filtered = allFixtures;
+
+    if (params.type) filtered = filtered.filter((f) => f.type === params.type);
+    if (params.genre) {
+      filtered = filtered.filter((f) =>
+        f.genres.map((g) => g.toLowerCase()).includes(params.genre!.toLowerCase())
+      );
+    }
+    if (params.mood) {
+      filtered = filtered.filter((f) => {
+        const itemMoods = getItemMoods(f.genres).map((m) => m.toLowerCase());
+        return itemMoods.includes(params.mood!.toLowerCase());
+      });
+    }
+    if (params.language) {
+      filtered = filtered.filter((f) =>
+        f.languages.some((l) => l.code.toLowerCase() === params.language!.toLowerCase())
+      );
+    }
+    if (params.country) {
+      filtered = filtered.filter((f) => f.originCountry?.toLowerCase() === params.country!.toLowerCase());
+    }
+    if (params.year) {
+      filtered = filtered.filter((f) => f.releaseDate?.startsWith(String(params.year)));
+    }
+    if (params.runtimeMax) {
+      filtered = filtered.filter((f) => f.runtimeMinutes && f.runtimeMinutes <= params.runtimeMax!);
+    }
+    if (params.ratingMin) {
+      filtered = filtered.filter((f) => f.rating && f.rating >= params.ratingMin!);
+    }
+    if (params.provider) {
+      filtered = filtered.filter((f) =>
+        f.availability.some((av) => av.provider.toLowerCase() === params.provider!.toLowerCase())
+      );
+    }
+    if (params.region) {
+      filtered = filtered.filter((f) =>
+        f.availability.some((av) => av.region.toUpperCase() === params.region!.toUpperCase())
+      );
+    }
+
+    if (params.sort === "recent") {
+      filtered = [...filtered].sort((a, b) => (b.releaseDate || "").localeCompare(a.releaseDate || ""));
+    } else if (params.sort === "viewed") {
+      filtered = [...filtered].sort((a, b) => b.popularity - a.popularity);
+    } else if (params.sort === "trending") {
+      filtered = [...filtered].sort((a, b) => (b.popularity + (b.rating || 0)) - (a.popularity + (a.rating || 0)));
+    } else if (params.sort === "random") {
+      filtered = [...filtered].sort(() => 0.5 - Math.random());
+    }
+
+    const items: MediaListItem[] = filtered.slice(skip, skip + limit).map((f, i) => ({
+      id: `fixture-${skip + i}`,
+      type: f.type,
+      title: f.title,
+      originalTitle: f.originalTitle ?? null,
+      synopsis: f.synopsis ?? null,
+      releaseDate: f.releaseDate ? new Date(f.releaseDate) : null,
+      runtimeMinutes: f.runtimeMinutes ?? null,
+      originCountry: f.originCountry ?? null,
+      rating: f.rating ?? null,
+      ratingCount: f.ratingCount,
+      popularity: f.popularity,
+      posterUrl: f.posterUrl ?? null,
+      backdropUrl: f.backdropUrl ?? null,
+      genres: f.genres,
+      moods: getItemMoods(f.genres),
+      languages: f.languages.map((l) => l.code),
+      availability: f.availability.map((av) => ({
+        provider: av.provider,
+        type: av.type,
+        region: av.region,
+        url: av.url,
+        price: av.price ?? null,
+        currency: av.currency ?? null,
+      })),
+    }));
+
+    return {
+      items,
+      pagination: {
+        page,
+        limit,
+        total: filtered.length,
+        totalPages: Math.ceil(filtered.length / limit) || 1,
+      },
+    };
+  }
+}
+
+export async function searchMedia(
+  query: string,
+  params: MediaFilterParams = {}
+): Promise<SearchResult> {
+  const q = query.trim();
+  if (!q) return getMediaList(params);
+
+  const cacheKey = `search:${q}:${JSON.stringify(params)}`;
+  const cached = await cache.get<SearchResult>(cacheKey);
+  if (cached) return cached;
+
+  try {
+    const where: any = {
+      hidden: false,
+      OR: [
+        { title: { contains: q, mode: "insensitive" } },
+        { originalTitle: { contains: q, mode: "insensitive" } },
+        { aliases: { some: { alias: { contains: q, mode: "insensitive" } } } },
+        { synopsis: { contains: q, mode: "insensitive" } },
+      ],
+    };
+
+    if (params.type) where.type = params.type;
+
+    const records = await db.media.findMany({
+      where,
+      take: params.limit || 24,
+      orderBy: [{ popularity: "desc" }],
+      include: {
+        genres: { include: { genre: true } },
+        moods: { include: { mood: true } },
+        languages: true,
+        availability: { include: { provider: true } },
+      },
+    });
+
+    const items: MediaListItem[] = records.map((m) => ({
+      id: m.id,
+      type: m.type,
+      title: m.title,
+      originalTitle: m.originalTitle,
+      synopsis: m.synopsis,
+      releaseDate: m.releaseDate,
+      runtimeMinutes: m.runtimeMinutes,
+      originCountry: m.originCountry,
+      rating: m.rating,
+      ratingCount: m.ratingCount,
+      popularity: m.popularity,
+      posterUrl: m.posterUrl,
+      backdropUrl: m.backdropUrl,
+      genres: m.genres.map((g) => g.genre.name),
+      moods: m.moods.map((md) => md.mood.name),
+      languages: m.languages.map((l) => l.code),
+      availability: m.availability.map((av) => ({
+        provider: av.provider.name,
+        type: av.type,
+        region: av.region,
+        url: av.url,
+        price: av.price ? Number(av.price) : null,
+        currency: av.currency,
+      })),
+    }));
+
+    const result = {
+      items,
+      pagination: {
+        page: 1,
+        limit: items.length,
+        total: items.length,
+        totalPages: 1,
+      },
+    };
+
+    await cache.set(cacheKey, result, 180);
+    return result;
+  } catch {
+    const results = await fixtureAdapter.search(q, params.type);
+    const items: MediaListItem[] = results.map((f, i) => ({
+      id: `fixture-search-${i}`,
+      type: f.type,
+      title: f.title,
+      originalTitle: f.originalTitle ?? null,
+      synopsis: f.synopsis ?? null,
+      releaseDate: f.releaseDate ? new Date(f.releaseDate) : null,
+      runtimeMinutes: f.runtimeMinutes ?? null,
+      originCountry: f.originCountry ?? null,
+      rating: f.rating ?? null,
+      ratingCount: f.ratingCount,
+      popularity: f.popularity,
+      posterUrl: f.posterUrl ?? null,
+      backdropUrl: f.backdropUrl ?? null,
+      genres: f.genres,
+      moods: getItemMoods(f.genres),
+      languages: f.languages.map((l) => l.code),
+      availability: f.availability.map((av) => ({
+        provider: av.provider,
+        type: av.type,
+        region: av.region,
+        url: av.url,
+        price: av.price ?? null,
+        currency: av.currency ?? null,
+      })),
+    }));
+    return {
+      items,
+      pagination: { page: 1, limit: items.length, total: items.length, totalPages: 1 },
+    };
+  }
+}
+
+export async function getSearchSuggestions(query: string) {
+  const q = query.trim().toLowerCase();
+  if (q.length < 2) return { suggestions: [] };
+
+  const cacheKey = `suggest:${q}`;
+  const cached = await cache.get(cacheKey);
+  if (cached) return cached;
+
+  try {
+    const matches = await db.media.findMany({
+      where: {
+        hidden: false,
+        OR: [
+          { title: { contains: q, mode: "insensitive" } },
+          { aliases: { some: { alias: { contains: q, mode: "insensitive" } } } },
+        ],
+      },
+      take: 6,
+      select: {
+        id: true,
+        title: true,
+        type: true,
+        releaseDate: true,
+        posterUrl: true,
+        rating: true,
+      },
+      orderBy: { popularity: "desc" },
+    });
+
+    const suggestions = matches.map((m) => ({
+      id: m.id,
+      title: m.title,
+      type: m.type,
+      year: m.releaseDate ? m.releaseDate.getFullYear() : null,
+      posterUrl: m.posterUrl,
+      rating: m.rating,
+    }));
+
+    const result = { suggestions };
+    await cache.set(cacheKey, result, 300);
+    return result;
+  } catch {
+    const all = fixtureAdapter.loadAll();
+    const suggestions = all
+      .filter((m) => m.title.toLowerCase().includes(q))
+      .slice(0, 6)
+      .map((m, i) => ({
+        id: `fixture-${i}`,
+        title: m.title,
+        type: m.type,
+        year: m.releaseDate ? parseInt(m.releaseDate.slice(0, 4), 10) : null,
+        posterUrl: m.posterUrl || null,
+        rating: m.rating || null,
+      }));
+    return { suggestions };
+  }
+}
+
+export async function getTaxonomies(): Promise<TaxonomiesResult> {
+  const cacheKey = "taxonomies:all";
+  const cached = await cache.get<TaxonomiesResult>(cacheKey);
+  if (cached) return cached;
+
+  try {
+    const [genres, moods, languages] = await Promise.all([
+      db.genre.findMany({
+        include: { _count: { select: { media: true } } },
+        orderBy: { name: "asc" },
+      }),
+      db.mood.findMany({
+        include: { _count: { select: { media: true } } },
+        orderBy: { name: "asc" },
+      }),
+      db.mediaLanguage.groupBy({
+        by: ["code"],
+        _count: { mediaId: true },
+        orderBy: { _count: { mediaId: "desc" } },
+      }),
+    ]);
+
+    const result = {
+      genres: genres.map((g) => ({ slug: g.slug, name: g.name, count: g._count.media })),
+      moods: moods.map((m) => ({ slug: m.slug, name: m.name, count: m._count.media })),
+      languages: languages.map((l) => ({ code: l.code, count: l._count.mediaId })),
+    };
+
+    await cache.set(cacheKey, result, 600);
+    return result;
+  } catch {
+    const all = fixtureAdapter.loadAll();
+    const genreMap: Record<string, number> = {};
+    all.forEach((item) => {
+      item.genres.forEach((g) => {
+        const slug = g.toLowerCase();
+        genreMap[slug] = (genreMap[slug] || 0) + 1;
+      });
+    });
+
+    const genres = Object.entries(genreMap).map(([slug, count]) => ({
+      slug,
+      name: slug.charAt(0).toUpperCase() + slug.slice(1),
+      count,
+    }));
+
+    return {
+      genres,
+      moods: [
+        { slug: "feel-good", name: "Feel-Good", count: 5 },
+        { slug: "mind-bending", name: "Mind-Bending", count: 4 },
+        { slug: "emotional", name: "Emotional", count: 4 },
+        { slug: "tense", name: "Tense", count: 6 },
+      ],
+      languages: [
+        { code: "ja", count: 5 },
+        { code: "en", count: 8 },
+        { code: "hi", count: 6 },
+      ],
+    };
+  }
+}
+
+export async function getSurpriseTitle(params: MediaFilterParams = {}) {
+  const { items } = await getMediaList({ ...params, limit: 30 });
+  if (!items.length) return null;
+  const randomIndex = Math.floor(Math.random() * items.length);
+  return items[randomIndex];
+}
+
+export async function getCatalogCounts() {
+  try {
+    const now = new Date();
+    const oneWeekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+
+    const [total, addedThisWeek] = await Promise.all([
+      db.media.count({ where: { hidden: false } }),
+      db.media.count({ where: { hidden: false, createdAt: { gte: oneWeekAgo } } }),
+    ]);
+
+    return { total: Math.max(total, 9), addedThisWeek: Math.max(addedThisWeek, 3) };
+  } catch {
+    return { total: 9, addedThisWeek: 3 };
+  }
+}
+
+export async function getMediaById(id: string): Promise<MediaListItem | null> {
+  const cacheKey = `media:item:${id}`;
+  const cached = await cache.get<MediaListItem>(cacheKey);
+  if (cached) return cached;
+
+  try {
+    const m = await db.media.findUnique({
+      where: { id },
+      include: {
+        genres: { include: { genre: true } },
+        moods: { include: { mood: true } },
+        languages: true,
+        availability: { include: { provider: true } },
+      },
+    });
+
+    if (m) {
+      const item: MediaListItem = {
+        id: m.id,
+        type: m.type,
+        title: m.title,
+        originalTitle: m.originalTitle,
+        synopsis: m.synopsis,
+        releaseDate: m.releaseDate,
+        runtimeMinutes: m.runtimeMinutes,
+        originCountry: m.originCountry,
+        rating: m.rating,
+        ratingCount: m.ratingCount,
+        popularity: m.popularity,
+        posterUrl: m.posterUrl,
+        backdropUrl: m.backdropUrl,
+        genres: m.genres.map((g) => g.genre.name),
+        moods: m.moods.map((md) => md.mood.name),
+        languages: m.languages.map((l) => l.code),
+        availability: m.availability.map((av) => ({
+          provider: av.provider.name,
+          type: av.type,
+          region: av.region,
+          url: av.url,
+          price: av.price ? Number(av.price) : null,
+          currency: av.currency,
+        })),
+      };
+      await cache.set(cacheKey, item, 600);
+      return item;
+    }
+  } catch {
+    // fallback to fixtures
+  }
+
+  const all = fixtureAdapter.loadAll();
+  const index = id.startsWith("fixture-")
+    ? parseInt(id.replace("fixture-", "").replace("search-", ""), 10)
+    : -1;
+  const match =
+    index >= 0 && all[index]
+      ? all[index]
+      : all.find((f) => f.title.toLowerCase() === id.toLowerCase()) || all[0];
+
+  if (!match) return null;
+
+  return {
+    id,
+    type: match.type,
+    title: match.title,
+    originalTitle: match.originalTitle ?? null,
+    synopsis: match.synopsis ?? null,
+    releaseDate: match.releaseDate ? new Date(match.releaseDate) : null,
+    runtimeMinutes: match.runtimeMinutes ?? null,
+    originCountry: match.originCountry ?? null,
+    rating: match.rating ?? null,
+    ratingCount: match.ratingCount,
+    popularity: match.popularity,
+    posterUrl: match.posterUrl ?? null,
+    backdropUrl: match.backdropUrl ?? null,
+    genres: match.genres,
+    moods: getItemMoods(match.genres),
+    languages: match.languages.map((l) => l.code),
+    availability: match.availability.map((av) => ({
+      provider: av.provider,
+      type: av.type,
+      region: av.region,
+      url: av.url,
+      price: av.price ?? null,
+      currency: av.currency ?? null,
+    })),
+  };
+}

@@ -1,0 +1,18 @@
+{
+  "mappings": [
+    { "genre": "action", "moods": ["tense", "inspirational"] },
+    { "genre": "adventure", "moods": ["inspirational", "feel-good"] },
+    { "genre": "animation", "moods": ["feel-good", "emotional", "light"] },
+    { "genre": "comedy", "moods": ["funny", "light", "feel-good"] },
+    { "genre": "crime", "moods": ["dark-gritty", "tense"] },
+    { "genre": "documentary", "moods": ["inspirational", "mind-bending"] },
+    { "genre": "drama", "moods": ["emotional", "dark-gritty"] },
+    { "genre": "fantasy", "moods": ["mind-bending", "inspirational"] },
+    { "genre": "horror", "moods": ["tense", "dark-gritty"] },
+    { "genre": "mystery", "moods": ["mind-bending", "tense"] },
+    { "genre": "romance", "moods": ["emotional", "feel-good"] },
+    { "genre": "sci-fi", "moods": ["mind-bending", "tense", "inspirational"] },
+    { "genre": "thriller", "moods": ["tense", "mind-bending", "dark-gritty"] },
+    { "genre": "psychological", "moods": ["mind-bending", "tense", "dark-gritty"] }
+  ]
+}

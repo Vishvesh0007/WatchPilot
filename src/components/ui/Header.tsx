@@ -4,7 +4,7 @@ import Link from "next/link";
 import { brand } from "@/config/brand";
 import { SearchCommand } from "./SearchCommand";
 import { ThemeToggle } from "./ThemeToggle";
-import { Film, User, Sparkles } from "lucide-react";
+import { Film, User, Sparkles, Search } from "lucide-react";
 
 export function Header() {
   return (
@@ -29,6 +29,14 @@ export function Header() {
 
         {/* Right utility buttons */}
         <div className="flex items-center gap-2">
+          <Link
+            href="/search"
+            className="sm:hidden p-2 rounded-ctl border border-border text-muted hover:text-text hover:bg-surface-2 transition-colors"
+            aria-label="Search catalog"
+          >
+            <Search className="w-4 h-4" />
+          </Link>
+
           <Link
             href="/surprise"
             className="hidden md:inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-ctl border border-border text-text hover:bg-surface-2 transition-colors"

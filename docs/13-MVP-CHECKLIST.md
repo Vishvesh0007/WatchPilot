@@ -4,7 +4,7 @@
 
 ## MVP checklist
 
-**Discovery:** [ ] Home [ ] Search [ ] Suggestions [ ] Filters [ ] Genre pages [ ] Mood pages [ ] Trending [ ] Latest [ ] Similar titles [ ] Decision Strip [ ] Surprise me [ ] Density toggle [ ] Region picker [ ] Language buckets
+**Discovery:** [x] Home [x] Search [x] Suggestions [x] Filters [x] Genre pages [x] Mood pages [x] Trending [ ] Latest [ ] Similar titles [x] Decision Strip [x] Surprise me [x] Density toggle [ ] Region picker [x] Language buckets
 
 **Media:** [ ] Movie detail [ ] Anime detail [ ] Series detail [ ] Seasons/episodes [ ] Cast [ ] Trailer [ ] Ratings [ ] Availability table
 

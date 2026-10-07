@@ -1,10 +1,12 @@
 import { db } from "../../src/lib/db";
 import { logger } from "../../src/lib/logger";
+import { fixtureAdapter } from "../../src/adapters/metadata/fixtures";
+import { importMediaItem } from "../../src/modules/media/import";
 
 async function main() {
   logger.info("Initializing database seed...");
 
-  // Seed default genres from content model
+  // 1. Seed default genres
   const genres = [
     { slug: "action", name: "Action" },
     { slug: "adventure", name: "Adventure" },
@@ -31,7 +33,7 @@ async function main() {
     });
   }
 
-  // Seed default moods from content model
+  // 2. Seed default moods
   const moods = [
     { slug: "mind-bending", name: "Mind-Bending" },
     { slug: "feel-good", name: "Feel-Good" },
@@ -51,43 +53,15 @@ async function main() {
     });
   }
 
-  // Seed default providers and allowed domains
+  // 3. Seed default legal providers and allowlist domains
   const providers = [
-    {
-      name: "Netflix",
-      website: "https://www.netflix.com",
-      domains: ["netflix.com"],
-    },
-    {
-      name: "Prime Video",
-      website: "https://www.primevideo.com",
-      domains: ["primevideo.com", "amazon.com"],
-    },
-    {
-      name: "Disney+ Hotstar",
-      website: "https://www.hotstar.com",
-      domains: ["hotstar.com"],
-    },
-    {
-      name: "Crunchyroll",
-      website: "https://www.crunchyroll.com",
-      domains: ["crunchyroll.com"],
-    },
-    {
-      name: "SonyLIV",
-      website: "https://www.sonyliv.com",
-      domains: ["sonyliv.com"],
-    },
-    {
-      name: "JioCinema",
-      website: "https://www.jiocinema.com",
-      domains: ["jiocinema.com"],
-    },
-    {
-      name: "Apple TV",
-      website: "https://tv.apple.com",
-      domains: ["apple.com", "tv.apple.com"],
-    },
+    { name: "Netflix", website: "https://www.netflix.com", domains: ["netflix.com"] },
+    { name: "Prime Video", website: "https://www.primevideo.com", domains: ["primevideo.com", "amazon.com"] },
+    { name: "Disney+ Hotstar", website: "https://www.hotstar.com", domains: ["hotstar.com"] },
+    { name: "Crunchyroll", website: "https://www.crunchyroll.com", domains: ["crunchyroll.com"] },
+    { name: "SonyLIV", website: "https://www.sonyliv.com", domains: ["sonyliv.com"] },
+    { name: "JioCinema", website: "https://www.jiocinema.com", domains: ["jiocinema.com"] },
+    { name: "Apple TV", website: "https://tv.apple.com", domains: ["apple.com", "tv.apple.com"] },
   ];
 
   for (const prov of providers) {
@@ -106,12 +80,24 @@ async function main() {
     }
   }
 
+  // 4. Seed verified catalog items
+  const catalogItems = fixtureAdapter.loadAll();
+  logger.info(`Seeding ${catalogItems.length} verified catalog titles...`);
+
+  for (const item of catalogItems) {
+    try {
+      await importMediaItem(item);
+    } catch (err) {
+      logger.warn(`Failed to seed title: ${item.title}`, {}, err);
+    }
+  }
+
   logger.info("Database seed completed successfully.");
 }
 
 main()
   .catch((e) => {
-    logger.error("Seed error", {}, e);
+    logger.error("Seed execution failed", {}, e);
     process.exit(1);
   })
   .finally(async () => {
