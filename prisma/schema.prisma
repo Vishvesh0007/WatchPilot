@@ -1,0 +1,481 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum MediaType {
+  MOVIE
+  ANIME_MOVIE
+  TV_SERIES
+  ANIME_SERIES
+  TV_SHOW
+  SPECIAL
+}
+
+enum AvailabilityType {
+  SUBSCRIPTION
+  RENT
+  BUY
+  FREE
+  ADS
+}
+
+enum MemorySource {
+  EXPLICIT
+  INFERRED
+  BEHAVIORAL
+}
+
+enum ReviewStatus {
+  PUBLISHED
+  PENDING
+  REMOVED
+}
+
+enum ReportStatus {
+  OPEN
+  RESOLVED
+  DISMISSED
+}
+
+enum Role {
+  USER
+  MODERATOR
+  EDITOR
+  ADMIN
+}
+
+enum AssetSource {
+  PROVIDER
+  OWNED
+  LICENSED
+}
+
+enum SlotName {
+  HOME_BANNER
+  RAIL_SLOT
+}
+
+model User {
+  id              String                @id @default(cuid())
+  email           String                @unique
+  displayName     String?
+  role            Role                  @default(USER)
+  region          String?
+  twoFactorSecret String?
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @updatedAt
+  preferences     UserPreference[]
+  watchlist       Watchlist[]
+  ratings         Rating[]
+  reviews         Review[]
+  collections     Collection[]
+  memories        MemoryItem[]
+  searchEvents    SearchEvent[]
+  recEvents       RecommendationEvent[]
+  aiConversations AIConversation[]
+  reports         ContentReport[]
+}
+
+model UserPreference {
+  id         String   @id @default(cuid())
+  userId     String
+  key        String
+  value      Json
+  confidence Float?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, key])
+}
+
+model Media {
+  id              String              @id @default(cuid())
+  type            MediaType
+  title           String
+  originalTitle   String?
+  synopsis        String?
+  releaseDate     DateTime?
+  runtimeMinutes  Int?
+  originCountry   String?
+  rating          Float?
+  ratingCount     Int                 @default(0)
+  popularity      Float               @default(0)
+  posterUrl       String?
+  backdropUrl     String?
+  posterAssetId   String?
+  backdropAssetId String?
+  trailerUrl      String?
+  externalIds     Json?
+  metadata        Json?
+  lockedFields    Json?
+  hidden          Boolean             @default(false)
+  sourceUpdatedAt DateTime?
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+  aliases         MediaAlias[]
+  languages       MediaLanguage[]
+  genres          MediaGenre[]
+  moods           MediaMood[]
+  credits         MediaCredit[]
+  seasons         Season[]
+  availability    MediaAvailability[]
+  watchlists      Watchlist[]
+  ratings         Rating[]
+  reviews         Review[]
+  collections     CollectionItem[]
+
+  @@index([type, releaseDate])
+  @@index([popularity])
+  @@index([title])
+}
+
+model MediaAlias {
+  id      String  @id @default(cuid())
+  mediaId String
+  alias   String
+  locale  String?
+  media   Media   @relation(fields: [mediaId], references: [id], onDelete: Cascade)
+
+  @@index([alias])
+}
+
+model MediaLanguage {
+  mediaId String
+  code    String
+  kind    String
+  media   Media  @relation(fields: [mediaId], references: [id], onDelete: Cascade)
+
+  @@id([mediaId, code, kind])
+  @@index([code])
+}
+
+model Genre {
+  id    String       @id @default(cuid())
+  slug  String       @unique
+  name  String       @unique
+  media MediaGenre[]
+}
+
+model Mood {
+  id    String      @id @default(cuid())
+  slug  String      @unique
+  name  String      @unique
+  media MediaMood[]
+}
+
+model MediaGenre {
+  mediaId String
+  genreId String
+  media   Media  @relation(fields: [mediaId], references: [id], onDelete: Cascade)
+  genre   Genre  @relation(fields: [genreId], references: [id], onDelete: Cascade)
+
+  @@id([mediaId, genreId])
+  @@index([genreId, mediaId])
+}
+
+model MediaMood {
+  mediaId String
+  moodId  String
+  weight  Float  @default(1)
+  media   Media  @relation(fields: [mediaId], references: [id], onDelete: Cascade)
+  mood    Mood   @relation(fields: [moodId], references: [id], onDelete: Cascade)
+
+  @@id([mediaId, moodId])
+  @@index([moodId, mediaId])
+}
+
+model Person {
+  id          String        @id @default(cuid())
+  name        String
+  externalIds Json?
+  credits     MediaCredit[]
+}
+
+model MediaCredit {
+  mediaId   String
+  personId  String
+  role      String
+  character String?
+  position  Int     @default(0)
+  media     Media   @relation(fields: [mediaId], references: [id], onDelete: Cascade)
+  person    Person  @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@id([mediaId, personId, role])
+}
+
+model Season {
+  id       String    @id @default(cuid())
+  mediaId  String
+  number   Int
+  title    String?
+  airDate  DateTime?
+  media    Media     @relation(fields: [mediaId], references: [id], onDelete: Cascade)
+  episodes Episode[]
+
+  @@unique([mediaId, number])
+}
+
+model Episode {
+  id             String    @id @default(cuid())
+  seasonId       String
+  number         Int
+  title          String?
+  runtimeMinutes Int?
+  airDate        DateTime?
+  season         Season    @relation(fields: [seasonId], references: [id], onDelete: Cascade)
+
+  @@unique([seasonId, number])
+}
+
+model Provider {
+  id           String              @id @default(cuid())
+  name         String              @unique
+  website      String?
+  logoUrl      String?
+  availability MediaAvailability[]
+  domains      ProviderDomain[]
+}
+
+model ProviderDomain {
+  id         String   @id @default(cuid())
+  providerId String
+  domain     String   @unique
+  active     Boolean  @default(true)
+  provider   Provider @relation(fields: [providerId], references: [id], onDelete: Cascade)
+}
+
+model BlockedDomain {
+  id     String  @id @default(cuid())
+  domain String  @unique
+  reason String?
+}
+
+model MediaAvailability {
+  id            String           @id @default(cuid())
+  mediaId       String
+  providerId    String
+  type          AvailabilityType
+  region        String
+  quality       String?
+  audio         String?
+  price         Decimal?
+  currency      String?
+  url           String
+  source        String
+  lastCheckedAt DateTime
+  media         Media            @relation(fields: [mediaId], references: [id], onDelete: Cascade)
+  provider      Provider         @relation(fields: [providerId], references: [id], onDelete: Cascade)
+
+  @@index([mediaId, region])
+  @@index([providerId, region])
+}
+
+model Watchlist {
+  userId    String
+  mediaId   String
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  media     Media    @relation(fields: [mediaId], references: [id], onDelete: Cascade)
+
+  @@id([userId, mediaId])
+  @@index([userId, createdAt])
+}
+
+// value must be 1-5: add CHECK (value BETWEEN 1 AND 5) in a SQL migration
+model Rating {
+  id        String   @id @default(cuid())
+  userId    String
+  mediaId   String
+  value     Int
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  media     Media    @relation(fields: [mediaId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, mediaId])
+  @@index([mediaId])
+}
+
+model Review {
+  id        String       @id @default(cuid())
+  userId    String
+  mediaId   String
+  body      String
+  status    ReviewStatus @default(PUBLISHED)
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  media     Media        @relation(fields: [mediaId], references: [id], onDelete: Cascade)
+
+  @@index([mediaId, createdAt])
+}
+
+model Collection {
+  id          String           @id @default(cuid())
+  userId      String
+  title       String
+  description String?
+  isPublic    Boolean          @default(true)
+  user        User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items       CollectionItem[]
+}
+
+model CollectionItem {
+  collectionId String
+  mediaId      String
+  position     Int
+  collection   Collection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+  media        Media      @relation(fields: [mediaId], references: [id], onDelete: Cascade)
+
+  @@id([collectionId, mediaId])
+}
+
+model MemoryItem {
+  id         String       @id @default(cuid())
+  userId     String
+  key        String
+  value      Json
+  source     MemorySource
+  confidence Float?
+  expiresAt  DateTime?
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+  user       User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, key])
+}
+
+model SearchEvent {
+  id          String   @id @default(cuid())
+  userId      String?
+  sessionId   String
+  query       String
+  filters     Json?
+  resultCount Int
+  createdAt   DateTime @default(now())
+  user        User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+}
+
+model RecommendationEvent {
+  id        String   @id @default(cuid())
+  userId    String?
+  sessionId String
+  mediaId   String
+  action    String
+  intent    Json?
+  fitScore  Float?
+  createdAt DateTime @default(now())
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@index([mediaId])
+}
+
+model AIConversation {
+  id        String      @id @default(cuid())
+  userId    String?
+  createdAt DateTime    @default(now())
+  user      User?       @relation(fields: [userId], references: [id], onDelete: SetNull)
+  messages  AIMessage[]
+}
+
+model AIMessage {
+  id             String         @id @default(cuid())
+  conversationId String
+  role           String
+  content        String?
+  intent         Json?
+  createdAt      DateTime       @default(now())
+  conversation   AIConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+}
+
+model ContentReport {
+  id         String       @id @default(cuid())
+  reporterId String?
+  targetType String
+  targetId   String
+  reason     String
+  status     ReportStatus @default(OPEN)
+  createdAt  DateTime     @default(now())
+  resolvedAt DateTime?
+  reporter   User?        @relation(fields: [reporterId], references: [id], onDelete: SetNull)
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  action     String
+  targetType String?
+  targetId   String?
+  meta       Json?
+  createdAt  DateTime @default(now())
+
+  @@index([actorId, createdAt])
+}
+
+model Asset {
+  id           String      @id @default(cuid())
+  url          String
+  kind         String
+  width        Int?
+  height       Int?
+  alt          String
+  source       AssetSource
+  licenseNote  String?
+  uploadedById String?
+  createdAt    DateTime    @default(now())
+  banners      Banner[]
+
+  @@index([kind])
+}
+
+model Banner {
+  id       String    @id @default(cuid())
+  slot     SlotName
+  assetId  String
+  linkUrl  String
+  title    String
+  startsAt DateTime?
+  endsAt   DateTime?
+  active   Boolean   @default(true)
+  position Int       @default(0)
+  asset    Asset     @relation(fields: [assetId], references: [id])
+}
+
+model HomeSection {
+  id       String    @id @default(cuid())
+  type     String
+  title    String?
+  rule     Json?
+  mediaIds Json?
+  position Int
+  visible  Boolean   @default(true)
+  startsAt DateTime?
+  endsAt   DateTime?
+}
+
+model SiteSetting {
+  key         String   @id
+  value       Json
+  updatedAt   DateTime @updatedAt
+  updatedById String?
+}
+
+model LandingPage {
+  id             String   @id @default(cuid())
+  slug           String   @unique
+  title          String
+  intro          String
+  seoTitle       String?
+  seoDescription String?
+  collectionId   String?
+  published      Boolean  @default(false)
+  updatedAt      DateTime @updatedAt
+}

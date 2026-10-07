@@ -1,0 +1,50 @@
+name: CI Quality Gate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    name: Verify (Lint, Typecheck, Test, Legal Scan, Build)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11.6.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: "pnpm"
+
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Approve Pnpm Builds
+        run: pnpm approve-builds --all
+
+      - name: Run Legal Scan
+        run: sh scripts/legal-scan.sh
+
+      - name: Run ESLint
+        run: pnpm run lint
+
+      - name: Run TypeScript Check
+        run: pnpm run typecheck
+
+      - name: Run Unit Tests
+        run: pnpm run test
+
+      - name: Validate Production Build
+        run: pnpm run build
+        env:
+          DATABASE_URL: "postgresql://user:password@localhost:5432/watchpilot"
+          AUTH_SECRET: "ci-test-secret-at-least-thirty-two-chars-long!"

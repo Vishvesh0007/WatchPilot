@@ -1,0 +1,48 @@
+# WatchPilot
+
+Lawful movie and anime discovery platform with verified legal where-to-watch availability and an administrative content management panel.
+
+## Quick Setup (Under 10 Commands)
+
+```bash
+# 1. Install dependencies
+pnpm install
+
+# 2. Approve dependency build scripts (Prisma/engines)
+pnpm approve-builds --all
+
+# 3. Start local PostgreSQL and Redis services
+docker compose up -d
+
+# 4. Generate Prisma client
+npx prisma generate
+
+# 5. Apply database migrations
+pnpm db:migrate
+
+# 6. Seed taxonomies and provider allowlist
+pnpm db:seed
+
+# 7. Run test and compliance verification
+pnpm test && pnpm legal-scan
+
+# 8. Start the local development server
+pnpm dev
+```
+
+Open [http://localhost:3000](http://localhost:3000) to view the application.
+
+## Development & Quality Scripts
+- `pnpm dev`: Starts Next.js development server
+- `pnpm build`: Compiles production bundle
+- `pnpm lint`: Runs ESLint code style checks
+- `pnpm typecheck`: Strict TypeScript type inspection
+- `pnpm test`: Runs Vitest unit tests
+- `pnpm legal-scan`: Validates codebase against piracy patterns
+- `pnpm db:migrate`: Executes Prisma database migrations
+- `pnpm db:seed`: Seeds genres, moods, and legal provider allowlists
+
+## Architecture & Compliance Notes
+- **Legal Safe Guardrail:** WatchPilot is purely a discovery and recommendation engine. No torrents, magnet links, file downloads, or unauthorized streams are ever stored or proxied.
+- **Tokens Only:** All styling strictly adheres to the "Projection Booth" design tokens (`src/styles/tokens.css`).
+- **RBAC:** `/admin` routes require authenticated sessions with `EDITOR`, `MODERATOR`, or `ADMIN` roles.

@@ -1,0 +1,47 @@
+{
+  "project": "WatchPilot (Movie & Anime Discovery Platform)",
+  "version": "1.1.0",
+  "documents": [
+    "docs/00-README.md",
+    "docs/01-DESIGN-ANALYSIS.md",
+    "docs/02-PRD.md",
+    "docs/03-TRD.md",
+    "docs/04-DATABASE-SCHEMA.md",
+    "docs/05-MEMORY-SPEC.md",
+    "docs/06-AI-RECOMMENDATION-SKILL.md",
+    "docs/07-DESIGN-SYSTEM.md",
+    "docs/08-CONTENT-MODEL.md",
+    "docs/09-API-SPEC.md",
+    "docs/10-ADMIN-PANEL.md",
+    "docs/11-IMPLEMENTATION-PLAN.md",
+    "docs/12-AGENTS-AND-CODING-RULES.md",
+    "docs/13-MVP-CHECKLIST.md",
+    "docs/14-LEGAL-RISKS-DECISIONS.md"
+  ],
+  "schemas": [
+    "schemas/movie-discovery-intent.schema.json"
+  ],
+  "database": "prisma/schema.prisma",
+  "agent": {
+    "entry": "AGENTS.md",
+    "rules": ".agent/rules/",
+    "workflows": ".agent/workflows/",
+    "prompts": [
+      "prompts/00-ANTIGRAVITY-MASTER-PROMPT.md",
+      "prompts/01-SPRINT-0-FOUNDATION.md",
+      "prompts/02-SPRINT-1-CATALOG.md",
+      "prompts/03-SPRINT-2-TITLE-DETAIL.md",
+      "prompts/04-SPRINT-3-USERS.md",
+      "prompts/05-SPRINT-4-AI.md",
+      "prompts/06-SPRINT-5-SEO.md",
+      "prompts/07-SPRINT-6-POLISH.md",
+      "prompts/08-SPRINT-7-ADMIN.md"
+    ]
+  },
+  "source_of_truth": {
+    "design_tokens": "docs/07-DESIGN-SYSTEM.md",
+    "database": "prisma/schema.prisma",
+    "intent_schema": "schemas/movie-discovery-intent.schema.json"
+  },
+  "reference_strategy": "UX inspiration only; no unauthorized media distribution features"
+}

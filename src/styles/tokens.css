@@ -1,0 +1,47 @@
+/* Projection Booth Design Tokens (v0.2) */
+:root {
+  /* surfaces: blue-black, not purple */
+  --bg: #0E1116;
+  --surface: #151922;
+  --surface-2: #1D2230;
+  --surface-3: #272D3E;
+  --border: rgba(242, 240, 234, 0.09);
+  --border-strong: rgba(242, 240, 234, 0.18);
+
+  /* text: warm off-white */
+  --text: #F2F0EA;
+  --muted: #9AA3B5;
+  --faint: #6B7487;
+
+  /* brand */
+  --accent: #F2B544;   /* marquee amber: primary action, Fit meter, focus ring */
+  --accent-ink: #1A1306;   /* text on accent */
+  --cue: #5FA8FF;   /* links, info, trailer */
+
+  /* availability types (also used in table + filters) */
+  --av-subscription: #3CCBA0;
+  --av-rent: #B58CFF;
+  --av-buy: #FF8A7A;
+  --av-free: #7BD66B;
+  --av-ads: #8EA0B8;
+
+  /* status */
+  --success: #3CCBA0;
+  --warning: #FF8F3D;
+  --danger: #EF5B6B;
+}
+
+:root[data-theme="light"] {
+  --bg: #F6F4EE;
+  --surface: #FFFFFF;
+  --surface-2: #EFEBE2;
+  --surface-3: #E4DFD3;
+  --border: rgba(14, 17, 22, 0.10);
+  --border-strong: rgba(14, 17, 22, 0.22);
+  --text: #14171E;
+  --muted: #5A6375;
+  --faint: #8A92A3;
+  --accent: #B9770E;
+  --accent-ink: #FFFFFF;
+  --cue: #1F6FD6;
+}
