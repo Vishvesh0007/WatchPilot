@@ -10,6 +10,7 @@ import { TitleCastCrew } from "./TitleCastCrew";
 import { TitleSeasonsEpisodes } from "./TitleSeasonsEpisodes";
 import { SimilarTitlesRail } from "./SimilarTitlesRail";
 import { TitleRightRail } from "./TitleRightRail";
+import { ReviewSection } from "@/components/user/ReviewSection";
 
 interface TitleViewProps {
   initialMedia: MediaDetail;
@@ -78,6 +79,9 @@ export function TitleView({
 
           {/* Similar Titles Rail */}
           <SimilarTitlesRail items={media.similar} />
+
+          {/* Community Reviews Section */}
+          <ReviewSection mediaId={media.id} mediaTitle={media.title} />
         </div>
 
         {/* Right Sidebar Rail */}

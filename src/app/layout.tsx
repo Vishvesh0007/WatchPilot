@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { brand } from "@/config/brand";
 import { Header } from "@/components/ui/Header";
 import { Footer } from "@/components/ui/Footer";
+import { ConsentBanner } from "@/components/user/ConsentBanner";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -20,6 +21,7 @@ export default function RootLayout({
         <Header />
         <main className="flex-1 flex flex-col">{children}</main>
         <Footer />
+        <ConsentBanner />
       </body>
     </html>
   );

@@ -17,6 +17,8 @@ import {
 } from "lucide-react";
 import { MediaDetail } from "@/modules/media/service";
 import { cn } from "@/lib/utils";
+import { WatchlistButton } from "@/components/user/WatchlistButton";
+import { RatingWidget } from "@/components/user/RatingWidget";
 
 interface TitleHeroProps {
   media: MediaDetail;
@@ -221,28 +223,7 @@ export function TitleHero({ media, onOpenTrailer, fitScore }: TitleHeroProps) {
             )}
 
             {/* Save / Watchlist Toggle */}
-            <button
-              type="button"
-              onClick={() => setSaved(!saved)}
-              className={cn(
-                "px-3.5 py-2.5 rounded-ctl border text-xs sm:text-sm font-medium inline-flex items-center gap-1.5 transition-colors",
-                saved
-                  ? "bg-accent/15 border-accent text-accent font-semibold"
-                  : "bg-surface border-border text-text hover:bg-surface-2"
-              )}
-            >
-              {saved ? (
-                <>
-                  <Check className="w-4 h-4" />
-                  <span>Saved</span>
-                </>
-              ) : (
-                <>
-                  <Bookmark className="w-4 h-4" />
-                  <span>Save</span>
-                </>
-              )}
-            </button>
+            <WatchlistButton mediaId={media.id} />
 
             {/* Rate Action */}
             <button
@@ -250,51 +231,40 @@ export function TitleHero({ media, onOpenTrailer, fitScore }: TitleHeroProps) {
               onClick={() => setShowRateModal(true)}
               className="px-3.5 py-2.5 rounded-ctl border border-border bg-surface text-text hover:bg-surface-2 text-xs sm:text-sm font-medium inline-flex items-center gap-1.5 transition-colors"
             >
-              <Star className={cn("w-4 h-4", rated ? "fill-accent text-accent" : "text-muted")} />
+              <Star className={cn("w-4 h-4", rated ? "fill-amber-400 text-amber-400" : "text-muted")} />
               <span>{rated ? `Rated ${rated}/5` : "Rate"}</span>
             </button>
           </div>
         </div>
       </div>
 
-      {/* Rate Dialog Stub */}
+      {/* Rate Dialog with live RatingWidget */}
       {showRateModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-bg/80 backdrop-blur-sm">
-          <div className="w-full max-w-xs rounded-dialog border border-border bg-surface p-5 flex flex-col items-center gap-4 shadow-xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-bg/80 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="w-full max-w-sm rounded-dialog border border-border bg-surface p-6 flex flex-col items-center gap-4 shadow-2xl text-text">
             <h3 className="font-display font-semibold text-base text-text">
               Rate {media.title}
             </h3>
             <p className="text-xs text-muted text-center">
-              How did you enjoy this title? (1 = Poor, 5 = Masterpiece)
+              Share your score on a strict 1 to 5 scale. This updates your taste profile.
             </p>
-            <div className="flex items-center gap-2 py-2">
-              {[1, 2, 3, 4, 5].map((star) => (
-                <button
-                  key={star}
-                  type="button"
-                  onClick={() => {
-                    setRated(star);
-                    setShowRateModal(false);
-                  }}
-                  className="p-1 hover:scale-110 transition-transform"
-                >
-                  <Star
-                    className={cn(
-                      "w-7 h-7",
-                      (rated ?? 0) >= star
-                        ? "fill-accent text-accent"
-                        : "text-muted hover:text-accent"
-                    )}
-                  />
-                </button>
-              ))}
-            </div>
+            <RatingWidget
+              mediaId={media.id}
+              initialRating={rated}
+              onRated={(val) => {
+                setRated(val);
+                if (val !== null) {
+                  setTimeout(() => setShowRateModal(false), 900);
+                }
+              }}
+              className="w-full"
+            />
             <button
               type="button"
               onClick={() => setShowRateModal(false)}
-              className="text-xs text-muted hover:text-text font-medium"
+              className="text-xs text-muted hover:text-text font-medium mt-1"
             >
-              Cancel
+              Close
             </button>
           </div>
         </div>

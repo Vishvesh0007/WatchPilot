@@ -4,7 +4,7 @@ import Link from "next/link";
 import { brand } from "@/config/brand";
 import { SearchCommand } from "./SearchCommand";
 import { ThemeToggle } from "./ThemeToggle";
-import { Film, User, Sparkles, Search } from "lucide-react";
+import { Film, User, Sparkles, Search, Bookmark, PlusCircle } from "lucide-react";
 
 export function Header() {
   return (
@@ -38,6 +38,15 @@ export function Header() {
           </Link>
 
           <Link
+            href="/watchlist"
+            className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-ctl border border-border text-text hover:bg-surface-2 transition-colors"
+            title="Your saved watchlist"
+          >
+            <Bookmark className="w-3.5 h-3.5 text-accent" />
+            <span>Watchlist</span>
+          </Link>
+
+          <Link
             href="/surprise"
             className="hidden md:inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-ctl border border-border text-text hover:bg-surface-2 transition-colors"
             title="Pick a random verified title"
@@ -49,11 +58,12 @@ export function Header() {
           <ThemeToggle />
 
           <Link
-            href="/login"
+            href="/profile"
             className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-ctl bg-surface-2 hover:bg-surface-3 text-text border border-border transition-colors"
+            title="Your taste profile & preferences"
           >
             <User className="w-3.5 h-3.5 text-muted" />
-            <span>Sign in</span>
+            <span>Profile</span>
           </Link>
         </div>
       </div>
@@ -78,6 +88,13 @@ export function Header() {
           </Link>
           <Link href="/moods" className="hover:text-text transition-colors">
             Moods
+          </Link>
+          <Link href="/watchlist" className="sm:hidden hover:text-text transition-colors">
+            Watchlist
+          </Link>
+          <Link href="/suggest" className="hover:text-accent transition-colors inline-flex items-center gap-1">
+            <PlusCircle className="w-3 h-3 text-accent" />
+            <span>Suggest Title</span>
           </Link>
         </div>
       </nav>

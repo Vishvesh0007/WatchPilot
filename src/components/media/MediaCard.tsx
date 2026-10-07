@@ -3,9 +3,10 @@
 import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { Star, Bookmark, Check } from "lucide-react";
+import { Star } from "lucide-react";
 import { MediaListItem } from "@/modules/media/service";
 import { cn } from "@/lib/utils";
+import { WatchlistButton } from "@/components/user/WatchlistButton";
 
 interface MediaCardProps {
   media: MediaListItem;
@@ -100,19 +101,10 @@ export function MediaCard({ media, density = "comfortable", fitScore }: MediaCar
           </div>
         )}
 
-        {/* Save Button on Hover */}
-        <button
-          onClick={toggleSave}
-          aria-label={saved ? "Saved to watchlist" : "Save to watchlist"}
-          className={cn(
-            "absolute top-2 right-2 z-20 w-8 h-8 rounded-full flex items-center justify-center transition-all duration-150 backdrop-blur-md shadow-md",
-            saved
-              ? "bg-accent text-accent-ink opacity-100"
-              : "bg-bg/90 text-text opacity-0 group-hover:opacity-100 hover:bg-surface-3"
-          )}
-        >
-          {saved ? <Check className="w-3.5 h-3.5" /> : <Bookmark className="w-3.5 h-3.5" />}
-        </button>
+        {/* Watchlist Quick Button */}
+        <div className="absolute top-2 right-2 z-20">
+          <WatchlistButton mediaId={media.id} variant="icon" />
+        </div>
       </div>
 
       {/* Structured Card Content */}
