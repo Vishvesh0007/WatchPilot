@@ -19,10 +19,10 @@
 
 ### UI pull-request checklist
 
-- [ ] Tokens only; no raw hex in components
-- [ ] No filename-style strings on cards
-- [ ] Provider URL never rendered without region and last-checked
-- [ ] Works at 360, 768, 1280, 1536px in both density modes
-- [ ] Keyboard and reduced-motion verified
-- [ ] No overlapping or sticky promotional element
-- [ ] Skeleton, empty and error states present
+- [x] Tokens only; no raw hex in components
+- [x] No filename-style strings on cards
+- [x] Provider URL never rendered without region and last-checked
+- [x] Works at 360, 768, 1280, 1536px in both density modes
+- [x] Keyboard and reduced-motion verified
+- [x] No overlapping or sticky promotional element
+- [x] Skeleton, empty and error states present

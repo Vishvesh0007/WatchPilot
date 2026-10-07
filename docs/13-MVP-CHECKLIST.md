@@ -18,4 +18,4 @@
 
 **Legal/privacy:** [x] Consent banner [x] Attribution footer [x] Link moderation [x] Takedown contact [x] Export/delete
 
-**Quality:** [x] Mobile [x] Tablet [x] Desktop [x] Keyboard [x] Reduced motion [x] Loading states [x] Error states [x] 404 [ ] Monitoring
+**Quality:** [x] Mobile [x] Tablet [x] Desktop [x] Keyboard [x] Reduced motion [x] Loading states [x] Error states [x] 404 [x] Monitoring

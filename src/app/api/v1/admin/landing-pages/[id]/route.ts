@@ -5,7 +5,7 @@ import { getAuthenticatedUser } from "@/lib/user-auth";
 import { logAuditAction } from "@/lib/audit";
 import { formatApiError } from "@/lib/validation";
 import { checkQualityGate } from "@/lib/seo";
-import { mockLandingPages } from "../route";
+import { mockLandingPages } from "@/lib/landing-pages-store";
 
 export const dynamic = "force-dynamic";
 

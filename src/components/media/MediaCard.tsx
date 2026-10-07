@@ -110,7 +110,10 @@ export function MediaCard({ media, density = "comfortable", fitScore }: MediaCar
       {/* Structured Card Content */}
       <div className="flex flex-col flex-1 justify-between gap-1">
         <div>
-          <Link href={`/title/${media.id}`} className="focus:outline-none">
+          <Link
+            href={`/title/${media.id}`}
+            className="rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+          >
             <h3
               className={cn(
                 "font-sans font-medium text-text group-hover:text-accent transition-colors line-clamp-2 leading-snug",

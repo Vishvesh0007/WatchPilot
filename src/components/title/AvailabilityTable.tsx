@@ -172,8 +172,12 @@ export function AvailabilityTable({
         {/* Region Selector */}
         <div className="flex items-center gap-2 self-start sm:self-auto">
           <Globe className="w-4 h-4 text-muted" />
-          <span className="text-xs text-muted font-medium">Region:</span>
+          <label htmlFor="availability-region-select" className="text-xs text-muted font-medium">
+            Region:
+          </label>
           <select
+            id="availability-region-select"
+            aria-label="Select streaming region"
             value={currentRegion.toUpperCase()}
             onChange={(e) => onRegionChange(e.target.value)}
             className="h-8 px-2.5 rounded-ctl bg-surface-2 border border-border text-xs font-semibold text-text focus:outline-none focus:border-accent transition-colors"

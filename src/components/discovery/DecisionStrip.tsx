@@ -371,7 +371,7 @@ export function DecisionStrip({
             />
           </div>
           {clarifyingQuestion && (
-            <p className="text-xs text-muted flex items-start gap-1.5 p-2 rounded-card bg-surface-2 border border-border">
+            <p aria-live="polite" className="text-xs text-muted flex items-start gap-1.5 p-2 rounded-card bg-surface-2 border border-border">
               <MessageSquare className="w-3.5 h-3.5 mt-0.5 flex-shrink-0 text-accent" />
               {clarifyingQuestion}
             </p>

@@ -37,5 +37,8 @@ export function validateZeroUrlText(
 
 export function sanitizeText(text: string): string {
   if (!text || typeof text !== "string") return "";
-  return text.trim().replace(/[\u0000-\u0008\u000B-\u000C\u000E-\u001F]/g, "");
+  return text
+    .trim()
+    .replace(/<[^>]*>/g, "")
+    .replace(/[\u0000-\u0008\u000B-\u000C\u000E-\u001F]/g, "");
 }

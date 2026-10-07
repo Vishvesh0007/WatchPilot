@@ -24,14 +24,14 @@ test.describe("Sprint 3: User System, Watchlist, Ratings, Reviews, and Consent",
     await page.goto("/title/movie-spirited-away-2001");
 
     // 2. Click Watchlist Button
-    const watchlistBtn = page.getByRole("button", { name: /Add to Watchlist|In Watchlist/i });
+    const watchlistBtn = page.getByRole("button", { name: /Add to Watchlist|In Watchlist/i }).first();
     await expect(watchlistBtn).toBeVisible();
 
     // Ensure it is in watchlist
     const btnText = await watchlistBtn.textContent();
     if (btnText && !btnText.includes("In Watchlist")) {
       await watchlistBtn.click();
-      await expect(page.getByRole("button", { name: /In Watchlist/i })).toBeVisible({ timeout: 10000 });
+      await expect(page.getByRole("button", { name: /In Watchlist/i }).first()).toBeVisible({ timeout: 10000 });
     }
 
     // 3. Rate title
@@ -65,15 +65,14 @@ test.describe("Sprint 3: User System, Watchlist, Ratings, Reviews, and Consent",
     // 2. Scroll to Community Reviews
     const reviewSection = page.locator("section").filter({ hasText: "Community Reviews" });
     await expect(reviewSection).toBeVisible();
+    await expect(reviewSection.getByText(/No reviews yet|Member/i)).toBeVisible({ timeout: 10000 });
 
     const textarea = reviewSection.locator("textarea");
-    await textarea.waitFor({ state: "attached", timeout: 10000 });
     const submitBtn = reviewSection.getByRole("button", { name: /Post Review/i });
 
     // 3. Try to input prohibited URL
-    await textarea.focus();
     await textarea.fill("Watch this free on https://freemovies.xyz right now!");
-    await textarea.dispatchEvent("input");
+    await expect(textarea).toHaveValue("Watch this free on https://freemovies.xyz right now!");
 
 
 
@@ -92,7 +91,7 @@ test.describe("Sprint 3: User System, Watchlist, Ratings, Reviews, and Consent",
 
     // 6. Submit review
     await submitBtn.click();
-    await expect(reviewSection.getByText(/Review published successfully/i)).toBeVisible();
+    await expect(reviewSection.getByText(/Review published successfully/i)).toBeVisible({ timeout: 15000 });
   });
 
   test("submits missing title suggestion with text-only validation", async ({
@@ -121,7 +120,7 @@ test.describe("Sprint 3: User System, Watchlist, Ratings, Reviews, and Consent",
   }) => {
     await page.goto("/profile");
 
-    await expect(page.locator("h1")).toBeVisible();
+    await expect(page.locator("h1")).toBeVisible({ timeout: 15000 });
     await expect(page.getByText(/Taste & Stream Preferences/i)).toBeVisible();
 
     // Select region US

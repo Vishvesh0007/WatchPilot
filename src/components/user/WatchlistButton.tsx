@@ -154,7 +154,10 @@ export function WatchlistButton({
       )}
     >
       {loading ? (
-        <Loader2 className="w-4 h-4 animate-spin text-accent" />
+        <>
+          <Loader2 className="w-4 h-4 animate-spin text-accent" />
+          <span>{inWatchlist ? "In Watchlist" : "Saving..."}</span>
+        </>
       ) : inWatchlist ? (
         <>
           <Check className="w-4 h-4 text-accent" />

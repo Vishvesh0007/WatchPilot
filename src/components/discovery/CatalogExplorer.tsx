@@ -50,12 +50,16 @@ export function CatalogExplorer({
     const savedDensity = localStorage.getItem("wp_density");
     if (savedDensity === "compact" || savedDensity === "comfortable") {
       setDensity(savedDensity);
+      document.body.setAttribute("data-density", savedDensity);
+    } else {
+      document.body.setAttribute("data-density", "comfortable");
     }
   }, []);
 
   const handleDensityChange = (newDensity: "comfortable" | "compact") => {
     setDensity(newDensity);
     localStorage.setItem("wp_density", newDensity);
+    document.body.setAttribute("data-density", newDensity);
   };
 
   // Fetch updated catalog when filters, sort, or page changes

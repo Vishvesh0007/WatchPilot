@@ -136,8 +136,15 @@ export function SearchCommand({
           onKeyDown={handleKeyDown}
           placeholder={placeholder}
           role="combobox"
-          aria-expanded={isOpen}
+          aria-expanded={isOpen && suggestions.length > 0}
           aria-autocomplete="list"
+          aria-controls="search-suggestions-list"
+          aria-haspopup="listbox"
+          aria-activedescendant={
+            selectedIndex >= 0 && suggestions[selectedIndex]
+              ? `search-suggestion-${suggestions[selectedIndex].id}`
+              : undefined
+          }
           className="w-full h-10 pl-9 pr-14 rounded-field bg-surface-2 border border-border text-text placeholder:text-faint text-sm focus:outline-none focus:border-accent transition-colors"
         />
 
@@ -146,6 +153,7 @@ export function SearchCommand({
           {query && !isLoading && (
             <button
               type="button"
+              aria-label="Clear search"
               onClick={() => {
                 setQuery("");
                 setSuggestions([]);
@@ -164,12 +172,20 @@ export function SearchCommand({
 
       {/* Autocomplete Suggestions Dropdown */}
       {isOpen && suggestions.length > 0 && (
-        <div className="absolute left-0 right-0 top-full mt-1.5 z-50 rounded-dialog border border-border bg-surface p-1.5 shadow-xl flex flex-col gap-0.5 max-h-80 overflow-y-auto">
+        <div
+          id="search-suggestions-list"
+          role="listbox"
+          aria-label="Search suggestions"
+          className="absolute left-0 right-0 top-full mt-1.5 z-50 rounded-dialog border border-border bg-surface p-1.5 shadow-xl flex flex-col gap-0.5 max-h-80 overflow-y-auto"
+        >
           {suggestions.map((item, index) => {
             const isSelected = selectedIndex === index;
             return (
               <button
                 key={item.id}
+                id={`search-suggestion-${item.id}`}
+                role="option"
+                aria-selected={isSelected}
                 type="button"
                 onClick={() => {
                   setIsOpen(false);
