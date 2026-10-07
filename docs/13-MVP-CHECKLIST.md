@@ -10,11 +10,11 @@
 
 **User:** [x] Auth [x] Watchlist [x] Rating [x] Review [x] Preferences [x] Profile [x] Suggest a title
 
-**AI:** [ ] Natural-language search [ ] Structured intent [ ] Ranking [ ] Explanations [ ] Feedback capture [x] Memory controls
+**AI:** [x] Natural-language search [x] Structured intent [x] Ranking [x] Explanations [x] Feedback capture [x] Memory controls
 
-**SEO:** [x] Metadata [x] Open Graph [ ] JSON-LD [ ] Sitemap [ ] Robots [ ] Canonicals [ ] Thin-page gate
+**SEO:** [x] Metadata [x] Open Graph [x] JSON-LD [x] Sitemap [x] Robots [x] Canonicals [x] Thin-page gate
 
-**Admin:** [ ] Roles + 2FA [x] Title editor [x] Image upload with alt text/source [x] Availability editor with domain allowlist [ ] Banners [ ] Homepage builder [ ] Collections/landing pages [ ] Moderation queue [ ] Site settings [x] Audit log
+**Admin:** [ ] Roles + 2FA [x] Title editor [x] Image upload with alt text/source [x] Availability editor with domain allowlist [ ] Banners [ ] Homepage builder [x] Collections/landing pages [ ] Moderation queue [x] Site settings [x] Audit log
 
 **Legal/privacy:** [x] Consent banner [x] Attribution footer [x] Link moderation [x] Takedown contact [x] Export/delete
 

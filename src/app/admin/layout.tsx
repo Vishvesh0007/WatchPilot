@@ -23,6 +23,7 @@ export default function AdminLayout({
     { label: "Titles", href: "/admin/titles", icon: Film },
     { label: "Images", href: "/admin/images", icon: Image },
     { label: "Where to Watch", href: "/admin/availability", icon: Tv },
+    { label: "Landing Pages", href: "/admin/landing-pages", icon: FileText },
     { label: "Homepage Builder", href: "/admin/homepage", icon: FolderKanban },
     { label: "Moderation Queue", href: "/admin/moderation", icon: Flag },
     { label: "Site Settings", href: "/admin/settings", icon: Settings },
