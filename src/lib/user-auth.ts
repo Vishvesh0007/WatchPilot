@@ -68,3 +68,10 @@ export async function getAuthenticatedUser(request?: NextRequest): Promise<Authe
 
   return null;
 }
+
+export async function getUserId(request?: NextRequest): Promise<string | null> {
+  const user = await getAuthenticatedUser(request);
+  return user?.id ?? null;
+}
+
+

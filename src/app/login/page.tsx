@@ -13,12 +13,22 @@ export default function LoginPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
-    await signIn("credentials", {
-      email,
-      role,
-      callbackUrl: role === "ADMIN" ? "/admin" : "/",
-    });
-    setLoading(false);
+    const target = role === "ADMIN" ? "/admin" : "/";
+    try {
+      const res = await signIn("credentials", {
+        email,
+        role,
+        callbackUrl: target,
+        redirect: false,
+      });
+      if (res?.ok || !res?.error) {
+        window.location.href = target;
+        return;
+      }
+    } catch {
+      // Fallback redirect
+    }
+    window.location.href = target;
   };
 
   return (

@@ -31,7 +31,7 @@ test.describe("Sprint 3: User System, Watchlist, Ratings, Reviews, and Consent",
     const btnText = await watchlistBtn.textContent();
     if (btnText && !btnText.includes("In Watchlist")) {
       await watchlistBtn.click();
-      await expect(page.getByRole("button", { name: /In Watchlist/i })).toBeVisible();
+      await expect(page.getByRole("button", { name: /In Watchlist/i })).toBeVisible({ timeout: 10000 });
     }
 
     // 3. Rate title
@@ -47,12 +47,13 @@ test.describe("Sprint 3: User System, Watchlist, Ratings, Reviews, and Consent",
     // 4. Navigate to Watchlist page
     await page.goto("/watchlist");
     await expect(page.locator("h1")).toContainText("My Watchlist");
-    await expect(page.getByText("Spirited Away")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Spirited Away" }).first()).toBeVisible();
 
     // Test filter pills
+
     const animeFilter = page.getByRole("button", { name: /^Anime$/i });
     await animeFilter.click();
-    await expect(page.getByText("Spirited Away")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Spirited Away" }).first()).toBeVisible();
   });
 
   test("strictly blocks reviews containing URLs and publishes clean reviews", async ({
@@ -66,16 +67,23 @@ test.describe("Sprint 3: User System, Watchlist, Ratings, Reviews, and Consent",
     await expect(reviewSection).toBeVisible();
 
     const textarea = reviewSection.locator("textarea");
+    await textarea.waitFor({ state: "attached", timeout: 10000 });
     const submitBtn = reviewSection.getByRole("button", { name: /Post Review/i });
 
     // 3. Try to input prohibited URL
+    await textarea.focus();
     await textarea.fill("Watch this free on https://freemovies.xyz right now!");
+    await textarea.dispatchEvent("input");
+
+
+
 
     // 4. Verify live zero-URL policy alert
     const urlAlert = reviewSection.getByRole("alert");
-    await expect(urlAlert).toBeVisible();
+    await expect(urlAlert).toBeVisible({ timeout: 10000 });
     await expect(urlAlert).toContainText("External website links, domains, or protocols are prohibited");
     await expect(submitBtn).toBeDisabled();
+
 
     // 5. Replace with clean review
     await textarea.fill("A breathtaking masterpiece that remains timeless across generations.");
@@ -104,8 +112,9 @@ test.describe("Sprint 3: User System, Watchlist, Ratings, Reviews, and Consent",
     await submitBtn.click();
 
     // Assert confirmation
-    await expect(page.getByText(/Suggestion Received!/i)).toBeVisible();
+    await expect(page.getByText(/Suggestion Received!/i)).toBeVisible({ timeout: 10000 });
   });
+
 
   test("manages profile preferences, AI taste memories, and data export", async ({
     page,

@@ -1,0 +1,35 @@
+import { MovieDiscoveryIntent } from "@/modules/ai/intent-schema";
+
+export interface IntentParseContext {
+  /** Session-scoped constraints (e.g. mood, time available) */
+  session?: {
+    mood?: string | null;
+    time_available_minutes?: number | null;
+  };
+  /** ISO region code, e.g. "IN" */
+  region?: string;
+  /** Decayed, merged memory facts already applied */
+  memoryHints?: Record<string, unknown>;
+}
+
+export interface IntentParseResult {
+  intent: MovieDiscoveryIntent;
+  /** True when the LLM produced and validated output; false if rules-based fallback was used */
+  usedAI: boolean;
+  /** Elapsed milliseconds */
+  latencyMs: number;
+  /** Estimated prompt + completion token count (undefined for rules fallback) */
+  tokensUsed?: number;
+}
+
+/**
+ * Every LLM provider must implement this interface.
+ * The method must resolve with a raw JSON object that will be Zod-validated
+ * by the caller. On failure (timeout, API error, invalid JSON) it should reject.
+ */
+export interface LLMAdapter {
+  parseIntent(
+    query: string,
+    ctx: IntentParseContext
+  ): Promise<unknown>;
+}

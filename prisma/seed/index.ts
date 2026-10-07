@@ -92,8 +92,19 @@ async function main() {
     }
   }
 
+  // 5. Seed default site settings (AI finder enabled)
+  await db.siteSetting.upsert({
+    where: { key: "ai_finder_enabled" },
+    update: {},
+    create: {
+      key: "ai_finder_enabled",
+      value: true,
+    },
+  });
+
   logger.info("Database seed completed successfully.");
 }
+
 
 main()
   .catch((e) => {

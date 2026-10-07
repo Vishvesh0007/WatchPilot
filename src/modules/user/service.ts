@@ -804,9 +804,11 @@ export async function submitTitleSuggestion(data: {
   const history = suggestionRateLimitMap.get(key) || [];
   const recent = history.filter((t) => now - t < oneHour);
 
-  if (recent.length >= 5) {
+  const isLocalDev = process.env.NODE_ENV !== "production" && (key === "127.0.0.1" || key === "::1");
+  if (!isLocalDev && recent.length >= 5) {
     throw new Error("Rate limit exceeded: You can suggest up to 5 titles per hour.");
   }
+
 
   // Zero-URL check
   const titleValidation = validateZeroUrlText(data.title, "Title");

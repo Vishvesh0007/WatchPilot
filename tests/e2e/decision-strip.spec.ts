@@ -27,7 +27,8 @@ test.describe("Decision Strip Flow", () => {
     // 6. Assert recommendation card appears
     const liveRegion = strip.locator('[aria-live="polite"]');
     await expect(liveRegion).toBeVisible();
-    await expect(liveRegion.getByText(/Fit/i)).toBeVisible();
+    await expect(liveRegion.getByText(/% Fit/i)).toBeVisible();
+
     await expect(liveRegion.getByRole("link", { name: /Where to watch/i })).toBeVisible();
 
     // 7. Click Another pick

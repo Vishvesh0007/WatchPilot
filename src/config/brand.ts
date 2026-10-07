@@ -5,6 +5,7 @@
 export const brand = {
   name: "WatchPilot",
   tagline: "Stop scrolling. Start watching.",
+  baseUrl: process.env.NEXT_PUBLIC_APP_URL || "https://watchpilot.example",
   description:
     "A personalized movie and anime discovery platform that connects you to legal streaming and watch destinations in under 60 seconds.",
   contactEmail: "contact@watchpilot.example",
