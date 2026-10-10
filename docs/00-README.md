@@ -24,6 +24,7 @@ It takes layout and interaction ideas from two reference catalog sites (a dense 
 | `12-AGENTS-AND-CODING-RULES.md` | Rules for AI coding agents |
 | `13-MVP-CHECKLIST.md` | Release checklist |
 | `14-LEGAL-RISKS-DECISIONS.md` | Legal/privacy notes, risks, open items, default decisions |
+| `15-SYSTEM-ARCHITECTURE-AND-OPERATIONS-MANUAL.md` | Complete architecture, PostgreSQL/Docker, admin panel & operations manual |
 
 ## Other project files
 
