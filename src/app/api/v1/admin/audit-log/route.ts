@@ -1,10 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import { requireAdminRole } from "@/lib/admin-auth";
 import { formatApiError } from "@/lib/validation";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest) {
+  const authResult = await requireAdminRole(request, ["ADMIN"]);
+  if (authResult.errorResponse) return authResult.errorResponse;
+
   const { searchParams } = new URL(request.url);
   const action = searchParams.get("action");
   const targetType = searchParams.get("targetType");
@@ -56,14 +60,28 @@ export async function GET(request: NextRequest) {
         {
           id: "audit-demo-3",
           actorId: "admin@watchpilot.example",
-          action: "PROVIDER_DOMAIN_ADD",
-          targetType: "ProviderDomain",
-          targetId: "crunchyroll.com",
+          action: "BANNER_CREATE",
+          targetType: "Banner",
+          targetId: "banner-101",
           meta: {
-            providerName: "Crunchyroll",
-            domain: "crunchyroll.com",
+            title: "Anime Awards 2026",
+            slot: "HOME_BANNER",
+            linkUrl: "https://www.crunchyroll.com/awards",
           },
-          createdAt: new Date(Date.now() - 3600000 * 24).toISOString(),
+          createdAt: new Date(Date.now() - 3600000 * 8).toISOString(),
+        },
+        {
+          id: "audit-demo-4",
+          actorId: "admin@watchpilot.example",
+          action: "AVAILABILITY_CSV_IMPORT",
+          targetType: "MediaAvailability",
+          targetId: null,
+          meta: {
+            totalRows: 15,
+            importedCount: 15,
+            failedRowsCount: 0,
+          },
+          createdAt: new Date(Date.now() - 3600000 * 12).toISOString(),
         },
       ],
     });

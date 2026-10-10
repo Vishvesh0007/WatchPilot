@@ -5,7 +5,7 @@ export interface AuditLogEntry {
   actorId?: string;
   action: string;
   targetType: string;
-  targetId: string;
+  targetId?: string;
   meta?: Record<string, any>;
 }
 

@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { auth } from "@/lib/auth";
-import { getAuthenticatedUser } from "@/lib/user-auth";
+import { requireAdminRole } from "@/lib/admin-auth";
 import { logAuditAction } from "@/lib/audit";
 import { formatApiError } from "@/lib/validation";
 
@@ -13,14 +12,25 @@ const PatchSettingsSchema = z.object({
   value: z.any(),
 });
 
-const mockSettings = new Map<string, unknown>([["ai_finder_enabled", true]]);
+const defaultSettingsMap: Record<string, any> = {
+  ai_finder_enabled: true,
+  default_region: "IN",
+  brand_name: "WatchPilot",
+  takedown_email: "takedown@watchpilot.example",
+  announcement_bar_enabled: false,
+  announcement_bar_text: "",
+  default_density: "comfortable",
+};
 
-export async function GET() {
+const mockSettings = new Map<string, unknown>(Object.entries(defaultSettingsMap));
+
+export async function GET(req: NextRequest) {
+  const authResult = await requireAdminRole(req, ["ADMIN", "EDITOR"]);
+  if (authResult.errorResponse) return authResult.errorResponse;
+
   try {
     const settingsRows = await db.siteSetting.findMany();
-    const settings: Record<string, unknown> = {
-      ai_finder_enabled: true,
-    };
+    const settings: Record<string, unknown> = { ...defaultSettingsMap };
 
     for (const row of settingsRows) {
       settings[row.key] = row.value;
@@ -37,14 +47,11 @@ export async function GET() {
 }
 
 export async function PATCH(req: NextRequest) {
-  // Check auth and admin role
-  const user = await getAuthenticatedUser(req);
-  if (!user || (user.role !== "ADMIN" && user.role !== "EDITOR")) {
-    return NextResponse.json(
-      formatApiError("FORBIDDEN", "Admin or Editor privileges required."),
-      { status: 403 }
-    );
-  }
+  // STRICT RBAC: Site Settings changes strictly require ADMIN role (EDITOR & MODERATOR forbidden)
+  const authResult = await requireAdminRole(req, ["ADMIN"]);
+  if (authResult.errorResponse) return authResult.errorResponse;
+
+  const { user } = authResult;
 
   let body: unknown;
   try {
@@ -82,9 +89,8 @@ export async function PATCH(req: NextRequest) {
       },
     });
 
-    // Audit log
     await logAuditAction({
-      actorId: user.email,
+      actorId: user.id,
       action: "SETTING_UPDATE",
       targetType: "SiteSetting",
       targetId: key,
@@ -93,12 +99,24 @@ export async function PATCH(req: NextRequest) {
         previousValue: existing?.value ?? null,
         newValue: value,
       },
-    }).catch(() => null);
+    });
 
     mockSettings.set(key, value);
     return NextResponse.json({ ok: true, setting: updated });
   } catch {
     mockSettings.set(key, value);
+
+    await logAuditAction({
+      actorId: user.id,
+      action: "SETTING_UPDATE",
+      targetType: "SiteSetting",
+      targetId: key,
+      meta: {
+        key,
+        newValue: value,
+      },
+    });
+
     return NextResponse.json({
       ok: true,
       setting: {

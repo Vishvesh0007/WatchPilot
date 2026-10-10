@@ -73,8 +73,15 @@ export default function AdminAuditLogPage() {
         >
           <option value="">All Audit Actions</option>
           <option value="MEDIA_UPDATE">MEDIA_UPDATE</option>
+          <option value="MEDIA_MERGE">MEDIA_MERGE</option>
           <option value="AVAILABILITY_CREATE">AVAILABILITY_CREATE</option>
           <option value="AVAILABILITY_DELETE">AVAILABILITY_DELETE</option>
+          <option value="AVAILABILITY_CSV_IMPORT">AVAILABILITY_CSV_IMPORT</option>
+          <option value="AVAILABILITY_RECHECK">AVAILABILITY_RECHECK</option>
+          <option value="BANNER_CREATE">BANNER_CREATE</option>
+          <option value="HOMEPAGE_LAYOUT_UPDATE">HOMEPAGE_LAYOUT_UPDATE</option>
+          <option value="REPORT_RESOLVED">REPORT_RESOLVED</option>
+          <option value="SETTING_UPDATE">SETTING_UPDATE</option>
           <option value="PROVIDER_DOMAIN_ADD">PROVIDER_DOMAIN_ADD</option>
           <option value="ASSET_UPLOAD">ASSET_UPLOAD</option>
         </select>

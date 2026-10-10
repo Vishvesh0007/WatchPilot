@@ -14,7 +14,7 @@
 
 **SEO:** [x] Metadata [x] Open Graph [x] JSON-LD [x] Sitemap [x] Robots [x] Canonicals [x] Thin-page gate
 
-**Admin:** [ ] Roles + 2FA [x] Title editor [x] Image upload with alt text/source [x] Availability editor with domain allowlist [ ] Banners [ ] Homepage builder [x] Collections/landing pages [ ] Moderation queue [x] Site settings [x] Audit log
+**Admin:** [x] Roles + 2FA [x] Title editor [x] Image upload with alt text/source [x] Availability editor with domain allowlist [x] Banners [x] Homepage builder [x] Collections/landing pages [x] Moderation queue [x] Site settings [x] Audit log
 
 **Legal/privacy:** [x] Consent banner [x] Attribution footer [x] Link moderation [x] Takedown contact [x] Export/delete
 

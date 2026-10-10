@@ -403,14 +403,41 @@ export default function TitleAvailabilityEditorPage({ params }: TitleAvailabilit
                         : "Recent"}
                     </td>
                     <td className="py-2.5 px-4 text-right">
-                      <button
-                        onClick={() => handleDeleteLink(item.id)}
-                        disabled={deletingId === item.id}
-                        className="p-1 rounded text-destructive/70 hover:text-destructive hover:bg-destructive/10 transition-colors"
-                        title="Delete availability link"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                      <div className="inline-flex items-center gap-1.5">
+                        <button
+                          onClick={async () => {
+                            try {
+                              const res = await fetch(`/api/v1/admin/availability/${item.id}/recheck`, {
+                                method: "POST",
+                              });
+                              if (res.ok) {
+                                const data = await res.json();
+                                setItems((prev) =>
+                                  prev.map((i) =>
+                                    i.id === item.id ? { ...i, lastCheckedAt: data.lastCheckedAt } : i
+                                  )
+                                );
+                                setSuccessBanner(`Refreshed check timestamp for ${item.provider.name}.`);
+                                setTimeout(() => setSuccessBanner(null), 3000);
+                              }
+                            } catch {
+                              setErrorBanner("Failed to recheck link.");
+                            }
+                          }}
+                          className="p-1 rounded text-accent/80 hover:text-accent hover:bg-accent/10 transition-colors"
+                          title="Recheck Link Now"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          onClick={() => handleDeleteLink(item.id)}
+                          disabled={deletingId === item.id}
+                          className="p-1 rounded text-destructive/70 hover:text-destructive hover:bg-destructive/10 transition-colors"
+                          title="Delete availability link"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))

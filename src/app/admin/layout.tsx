@@ -11,6 +11,10 @@ import {
   Settings,
   History,
   LayoutDashboard,
+  Megaphone,
+  Tags,
+  Inbox,
+  RefreshCw,
 } from "lucide-react";
 
 export default function AdminLayout({
@@ -23,9 +27,13 @@ export default function AdminLayout({
     { label: "Titles", href: "/admin/titles", icon: Film },
     { label: "Images", href: "/admin/images", icon: Image },
     { label: "Where to Watch", href: "/admin/availability", icon: Tv },
-    { label: "Landing Pages", href: "/admin/landing-pages", icon: FileText },
+    { label: "Banners & Promos", href: "/admin/banners", icon: Megaphone },
     { label: "Homepage Builder", href: "/admin/homepage", icon: FolderKanban },
+    { label: "Landing Pages", href: "/admin/landing-pages", icon: FileText },
+    { label: "Taxonomy", href: "/admin/taxonomy", icon: Tags },
+    { label: "Suggestions Inbox", href: "/admin/suggestions", icon: Inbox },
     { label: "Moderation Queue", href: "/admin/moderation", icon: Flag },
+    { label: "Metadata Imports", href: "/admin/imports", icon: RefreshCw },
     { label: "Site Settings", href: "/admin/settings", icon: Settings },
     { label: "Audit Log", href: "/admin/audit-log", icon: History },
   ];
