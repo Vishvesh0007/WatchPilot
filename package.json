@@ -13,7 +13,12 @@
     "test:e2e": "playwright test --workers=2",
     "db:migrate": "prisma migrate dev",
     "db:seed": "tsx prisma/seed/index.ts",
+    "docker:up": "docker compose up -d",
+    "docker:down": "docker compose down",
+    "docker:ps": "docker compose ps",
+    "docker:logs": "docker compose logs -f",
     "legal-scan": "node scripts/legal-scan.js",
+    "postinstall": "prisma generate",
     "prepare": "husky"
   },
   "dependencies": {

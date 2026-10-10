@@ -89,7 +89,7 @@
 ## 4. Project Folder Structure
 
 ```text
-Anime movie website/
+WatchPilot/
 ├── docker-compose.yml          # Container configuration for PostgreSQL and Redis
 ├── package.json                # Dependencies, project metadata, and npm scripts
 ├── tsconfig.json               # TypeScript strict compiler configuration
@@ -144,7 +144,7 @@ Anime movie website/
 
 ## 5. PostgreSQL Database Configuration
 
-The PostgreSQL database runs in an isolated Docker container configured in [`docker-compose.yml`](file:///d:/rohit/Anime%20movie%20website/docker-compose.yml):
+The PostgreSQL database runs in an isolated Docker container configured in [`docker-compose.yml`](file:///d:/rohit/WatchPilot/docker-compose.yml):
 
 - **PostgreSQL Version:** `16-alpine`
 - **Docker Image:** `postgres:16-alpine`
@@ -160,7 +160,7 @@ The PostgreSQL database runs in an isolated Docker container configured in [`doc
   postgresql://user:<your-password>@localhost:5432/watchpilot
   ```
 - **ORM:** Prisma Client `7.10.0` using PostgreSQL Adapter (`@prisma/adapter-pg`)
-- **Schema File:** [`prisma/schema.prisma`](file:///d:/rohit/Anime%20movie%20website/prisma/schema.prisma)
+- **Schema File:** [`prisma/schema.prisma`](file:///d:/rohit/WatchPilot/prisma/schema.prisma)
 - **Migration Engine:** Prisma Migrate (`prisma/migrations/`)
 - **Seed System:** TypeScript seed runner via `tsx prisma/seed/index.ts`
 
@@ -607,7 +607,7 @@ docker exec -it watchpilot-postgres psql -U user -d watchpilot -c "UPDATE \"User
 
 ## 16. Environment Variables Reference
 
-All environment variables are validated by [`src/lib/env.ts`](file:///d:/rohit/Anime%20movie%20website/src/lib/env.ts):
+All environment variables are validated by [`src/lib/env.ts`](file:///d:/rohit/WatchPilot/src/lib/env.ts):
 
 | Variable | Purpose | Required | Example / Default |
 |---|---|:---:|---|
@@ -635,7 +635,7 @@ All environment variables are validated by [`src/lib/env.ts`](file:///d:/rohit/A
 
 ### Step 1: Clone & Open the Repository
 ```bash
-cd "d:\rohit\Anime movie website"
+cd "d:\rohit\WatchPilot"
 ```
 
 ### Step 2: Install Node.js Dependencies
@@ -761,7 +761,7 @@ docker exec -i watchpilot-postgres psql -U user -d watchpilot < ./your_backup_fi
 
 ## 21. Docker Data Persistence Explained
 
-In your [`docker-compose.yml`](file:///d:/rohit/Anime%20movie%20website/docker-compose.yml):
+In your [`docker-compose.yml`](file:///d:/rohit/WatchPilot/docker-compose.yml):
 ```yaml
 volumes:
   pgdata:
