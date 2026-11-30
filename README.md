@@ -46,3 +46,11 @@ Open [http://localhost:3000](http://localhost:3000) to view the application.
 - **Legal Safe Guardrail:** WatchPilot is a lawful discovery and recommendation engine. Unauthorized distribution, piracy websites, unauthorized torrent sources, DRM bypass, unauthorized video proxying, and hosting copyrighted movie files without distribution rights are prohibited. Optional admin-managed movie `downloadLink` and `torrentLink` fields must represent authorized, licensed, public-domain, or open-license distribution.
 - **Tokens Only:** All styling strictly adheres to the "Projection Booth" design tokens (`src/styles/tokens.css`).
 - **RBAC:** `/admin` routes require authenticated sessions with `EDITOR`, `MODERATOR`, or `ADMIN` roles.
+
+## Admin Panel & Movie Distribution Links
+- Sign in at `/login` (choose `ADMIN` or `EDITOR` in local/dev mode) and open `/admin/titles` to create, edit, or remove titles.
+- For `MOVIE` titles, admins can optionally attach a `Download Link` (HTTPS URL) and/or `Torrent Link` (`.torrent` URL or `magnet:` link), which render on `/title/[id]` when present.
+
+## Deploying to Vercel
+1. Set `DATABASE_URL`, `AUTH_SECRET`, `AUTH_URL`, `NEXT_PUBLIC_SITE_URL`, and `DEFAULT_REGION` in Vercel Environment Variables (or attach **Prisma Postgres** under Storage).
+2. Run `pnpm prisma migrate deploy` against your production `DATABASE_URL`.

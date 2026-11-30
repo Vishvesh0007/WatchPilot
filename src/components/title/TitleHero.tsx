@@ -74,8 +74,8 @@ export function TitleHero({ media, onOpenTrailer, fitScore }: TitleHeroProps) {
 
   return (
     <div className="relative w-full overflow-hidden rounded-dialog border border-border bg-surface shadow-md">
-      {/* 1. Full-Bleed Backdrop with Dark Scrim for >= 4.5:1 text contrast */}
-      <div className="relative w-full h-72 sm:h-96 md:h-[420px] bg-surface-2 overflow-hidden">
+      {/* 1. Full-Bleed Backdrop covering the entire hero card */}
+      <div className="absolute inset-0 bg-surface-2 overflow-hidden z-0">
         {media.backdropUrl && !backdropError ? (
           <Image
             src={media.backdropUrl}
@@ -83,20 +83,20 @@ export function TitleHero({ media, onOpenTrailer, fitScore }: TitleHeroProps) {
             fill
             priority
             sizes="100vw"
-            className="object-cover object-top opacity-60 dark:opacity-40 filter brightness-90"
+            className="object-cover object-top opacity-85 dark:opacity-75"
             onError={() => setBackdropError(true)}
           />
         ) : (
           <div className="w-full h-full bg-gradient-to-br from-surface-3 via-surface-2 to-surface" />
         )}
 
-        {/* High-contrast bottom and top gradient scrims */}
-        <div className="absolute inset-0 bg-gradient-to-t from-surface via-surface/80 to-transparent" />
-        <div className="absolute inset-0 bg-gradient-to-r from-surface/90 via-surface/40 to-transparent" />
+        {/* Balanced gradient scrims for full-card text & button contrast */}
+        <div className="absolute inset-0 bg-gradient-to-t from-surface/95 via-surface/60 to-surface/15" />
+        <div className="absolute inset-0 bg-gradient-to-r from-surface/80 via-surface/35 to-transparent" />
       </div>
 
-      {/* 2. Hero Content Overlap Section */}
-      <div className="relative px-5 sm:px-8 pb-8 -mt-36 sm:-mt-48 flex flex-col md:flex-row gap-6 sm:gap-8 items-start z-10">
+      {/* 2. Hero Content Section */}
+      <div className="relative px-5 sm:px-8 pt-40 sm:pt-52 md:pt-64 pb-8 flex flex-col md:flex-row gap-6 sm:gap-8 items-start md:items-center z-10">
         {/* Overlapping Poster (48px overlap) */}
         <div className="relative w-36 sm:w-48 md:w-56 aspect-[2/3] rounded-poster overflow-hidden bg-surface-2 border-2 border-border shadow-2xl flex-shrink-0">
           {media.posterUrl && !imgError ? (
