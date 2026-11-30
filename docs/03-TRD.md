@@ -52,4 +52,4 @@ Vercel + managed PostgreSQL + managed Redis (+ hosted search later). Preview, st
 
 ### 6.11 Legal-content architecture rule
 
-Content is **metadata and availability**. A provider link is an external destination or an approved provider embed. No endpoint may proxy copyrighted video, create unauthorized download links, bypass DRM, scrape private download locations, or conceal the origin of unauthorized media.
+Content is **metadata, legal streaming availability, and authorized movie distribution links**. A streaming provider link is an external destination on an allowlisted provider or an approved provider embed. Optional admin-managed movie `downloadLink` and `torrentLink` fields must enforce RBAC, audit logging, URL/magnet validation, and `BlockedDomain` checks, and must represent authorized distribution (copyright holder, licensed distributor, public domain, or open licence). No endpoint may host copyrighted files without distribution rights, proxy unauthorized video streams, create unauthorized download links, bypass DRM, scrape piracy sources, or conceal the origin of unauthorized media.

@@ -5,6 +5,8 @@ import { fixtureAdapter } from "@/adapters/metadata/fixtures";
 import { groupAvailability } from "@/adapters/availability/grouping";
 import { GroupedAvailability, AvailabilityItem } from "@/adapters/availability/interface";
 import moodMappingsData from "../../../prisma/seed/fixtures/mood-mappings.json";
+import { adminMediaStore } from "./admin-store";
+import { isMovieType } from "./distribution-links";
 
 const moodMap = new Map<string, string[]>();
 for (const m of moodMappingsData.mappings) {
@@ -582,7 +584,30 @@ export async function getMediaById(id: string): Promise<MediaListItem | null> {
       return item;
     }
   } catch {
-    // fallback to fixtures
+    // fallback to offline admin store and fixtures
+  }
+
+  const stored = adminMediaStore.get(id);
+  if (stored) {
+    return {
+      id: stored.id,
+      type: stored.type,
+      title: stored.title,
+      originalTitle: stored.originalTitle,
+      synopsis: stored.synopsis,
+      releaseDate: stored.releaseDate,
+      runtimeMinutes: stored.runtimeMinutes,
+      originCountry: stored.originCountry,
+      rating: stored.rating,
+      ratingCount: stored.ratingCount,
+      popularity: stored.popularity,
+      posterUrl: stored.posterUrl,
+      backdropUrl: stored.backdropUrl,
+      genres: stored.genres,
+      moods: stored.moods,
+      languages: stored.languages,
+      availability: stored.availability,
+    };
   }
 
   const all = fixtureAdapter.loadAll();
@@ -656,6 +681,8 @@ export interface SeasonItem {
 
 export interface MediaDetail extends MediaListItem {
   trailerUrl: string | null;
+  downloadLink: string | null;
+  torrentLink: string | null;
   credits: CreditItem[];
   seasons: SeasonItem[];
   ratingsSummary: {
@@ -683,8 +710,11 @@ export async function getMediaDetail(
   if (!base) return null;
 
   let trailerUrl: string | null = null;
+  let downloadLink: string | null = null;
+  let torrentLink: string | null = null;
   let credits: CreditItem[] = [];
   let seasons: SeasonItem[] = [];
+  let hasDbRecord = false;
 
   try {
     const dbItem = await db.media.findUnique({
@@ -696,7 +726,10 @@ export async function getMediaDetail(
     });
 
     if (dbItem) {
+      hasDbRecord = true;
       trailerUrl = dbItem.trailerUrl ?? null;
+      downloadLink = isMovieType(dbItem.type) ? (dbItem.downloadLink ?? null) : null;
+      torrentLink = isMovieType(dbItem.type) ? (dbItem.torrentLink ?? null) : null;
       credits = dbItem.credits.map((c) => ({
         name: c.person.name,
         role: c.role,
@@ -715,10 +748,15 @@ export async function getMediaDetail(
       }));
     }
   } catch {
-    // fallback to fixtures
+    // fallback to offline admin store or fixtures
   }
 
-  if (credits.length === 0) {
+  const storedOffline = !hasDbRecord ? adminMediaStore.get(id) : undefined;
+  if (storedOffline) {
+    trailerUrl = storedOffline.trailerUrl ?? null;
+    downloadLink = isMovieType(storedOffline.type) ? (storedOffline.downloadLink ?? null) : null;
+    torrentLink = isMovieType(storedOffline.type) ? (storedOffline.torrentLink ?? null) : null;
+  } else if (!hasDbRecord && credits.length === 0) {
     const all = fixtureAdapter.loadAll();
     const index = id.startsWith("fixture-")
       ? parseInt(id.replace("fixture-", "").replace("search-", ""), 10)
@@ -799,6 +837,8 @@ export async function getMediaDetail(
   const detail: MediaDetail = {
     ...base,
     trailerUrl,
+    downloadLink,
+    torrentLink,
     credits,
     seasons,
     ratingsSummary,

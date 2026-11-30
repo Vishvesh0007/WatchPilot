@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import { db } from "@/lib/db";
 
 export const KNOWN_URL_SHORTENERS = new Set([
@@ -31,6 +33,8 @@ export const DEFAULT_BLOCKED_DOMAINS = new Set([
   "zippyshare.com",
   "mediafire.com",
   "uploaded.net",
+  "gdflix.cfd",
+  "pixeldrain.com",
 ]);
 
 export const DEFAULT_ALLOWLISTED_DOMAINS = [
@@ -86,6 +90,115 @@ export function isDomainMatch(hostname: string, allowedDomain: string): boolean 
   return false;
 }
 
+export interface HostCheckResult {
+  blocked: boolean;
+  reason?: string;
+}
+
+function loadConfiguredBlockPolicy(): {
+  blockedDomains: string[];
+  blockedHostKeywords: string[];
+} {
+  try {
+    const configPath =
+      process.env.LEGAL_SCAN_CONFIG ||
+      path.resolve(process.cwd(), "scripts/legal-scan.config.json");
+    if (!fs.existsSync(configPath)) {
+      return { blockedDomains: [], blockedHostKeywords: [] };
+    }
+    const parsed = JSON.parse(fs.readFileSync(configPath, "utf-8")) as {
+      blockedDomains?: unknown;
+      blockedHostKeywords?: unknown;
+    };
+    const envBlocked = process.env.LEGAL_SCAN_BLOCKED_DOMAINS
+      ? process.env.LEGAL_SCAN_BLOCKED_DOMAINS.split(",")
+          .map((d) => d.trim().toLowerCase())
+          .filter(Boolean)
+      : [];
+    return {
+      blockedDomains: [
+        ...(Array.isArray(parsed.blockedDomains)
+          ? parsed.blockedDomains.map((d) => String(d).trim().toLowerCase()).filter(Boolean)
+          : []),
+        ...envBlocked,
+      ],
+      blockedHostKeywords: Array.isArray(parsed.blockedHostKeywords)
+        ? parsed.blockedHostKeywords.map((k) => String(k).trim().toLowerCase()).filter(Boolean)
+        : [],
+    };
+  } catch {
+    return { blockedDomains: [], blockedHostKeywords: [] };
+  }
+}
+
+/**
+ * Checks whether a hostname or path matches known shorteners, blocked domains,
+ * or configured prohibited file-host patterns.
+ */
+export async function isBlockedOrShortenerHost(
+  hostname: string,
+  urlPath: string = ""
+): Promise<HostCheckResult> {
+  const normHost = hostname.toLowerCase().replace(/\.$/, "");
+
+  for (const shortener of KNOWN_URL_SHORTENERS) {
+    if (isDomainMatch(normHost, shortener)) {
+      return {
+        blocked: true,
+        reason: `URL shorteners (${normHost}) are strictly prohibited. Links must point directly to the destination.`,
+      };
+    }
+  }
+
+  const configuredPolicy = loadConfiguredBlockPolicy();
+  for (const keyword of configuredPolicy.blockedHostKeywords) {
+    if (normHost.includes(keyword)) {
+      return {
+        blocked: true,
+        reason: `Host '${normHost}' matches a prohibited file-host pattern and cannot be used.`,
+      };
+    }
+  }
+
+  if (normHost === "drive.google.com" && urlPath.toLowerCase().startsWith("/uc")) {
+    return {
+      blocked: true,
+      reason: "Direct Google Drive file-host bypass links are not permitted.",
+    };
+  }
+
+  let dbBlockedDomains: string[] = [];
+  try {
+    const blockedRows = await db.blockedDomain.findMany({ select: { domain: true } });
+    dbBlockedDomains = blockedRows.map((row) => row.domain);
+  } catch {
+    // fallback to static and configured blocked sets when DB is offline
+  }
+
+  for (const blocked of [
+    ...DEFAULT_BLOCKED_DOMAINS,
+    ...configuredPolicy.blockedDomains,
+    ...dbBlockedDomains,
+  ]) {
+    if (isDomainMatch(normHost, blocked)) {
+      return {
+        blocked: true,
+        reason: `Domain '${normHost}' is on the blocked domain list and cannot be used.`,
+      };
+    }
+  }
+
+  return { blocked: false };
+}
+
+/**
+ * Checks whether a hostname is blocked via DEFAULT_BLOCKED_DOMAINS or the BlockedDomain table.
+ */
+export async function isBlockedDomain(hostname: string): Promise<boolean> {
+  const result = await isBlockedOrShortenerHost(hostname);
+  return result.blocked;
+}
+
 /**
  * Validates a watch link against security, HTTPS, shortener, and allowlist rules.
  */
@@ -125,31 +238,12 @@ export async function validateWatchUrl(
     };
   }
 
-  // 4. Reject URL shorteners
-  for (const shortener of KNOWN_URL_SHORTENERS) {
-    if (isDomainMatch(hostname, shortener)) {
-      return {
-        isValid: false,
-        reason: `URL shorteners (${hostname}) are strictly prohibited. Links must point directly to the destination provider.`,
-      };
-    }
-  }
-
-  // 5. Check against blocked domains
-  let isBlocked = false;
-  try {
-    const blockedDb = await db.blockedDomain.findFirst({
-      where: { domain: hostname },
-    });
-    if (blockedDb) isBlocked = true;
-  } catch {
-    // fallback to static blocked set
-  }
-
-  if (isBlocked || DEFAULT_BLOCKED_DOMAINS.has(hostname)) {
+  // 4 & 5. Reject URL shorteners and blocked domains
+  const hostCheck = await isBlockedOrShortenerHost(hostname, parsed.pathname);
+  if (hostCheck.blocked) {
     return {
       isValid: false,
-      reason: `Domain '${hostname}' is on the blocked domain list and cannot be used.`,
+      reason: hostCheck.reason,
     };
   }
 

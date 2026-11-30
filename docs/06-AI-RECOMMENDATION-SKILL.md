@@ -40,7 +40,7 @@ Understand request → extract explicit constraints → apply session context �
 
 ### 10.4 Hard rules
 
-Never invent a title, availability, rating, or cast/crew. Never claim a provider has a title unless data is current. Never provide download links or recommend pirated sources. If unavailable in the user's region, say so. Ask at most one concise clarifying question, only when necessary. Output must validate against Appendix A; invalid output triggers a retry once, then a rules-based fallback.
+Never invent a title, availability, rating, or cast/crew. Never claim a provider has a title unless data is current. Never fabricate download or torrent links or recommend pirated sources. If unavailable in the user's region, say so. Ask at most one concise clarifying question, only when necessary. Output must validate against Appendix A; invalid output triggers a retry once, then a rules-based fallback.
 
 ### 10.5 Ranking guidance
 

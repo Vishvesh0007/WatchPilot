@@ -10,9 +10,11 @@ A personalized movie and anime discovery engine that gets a user from "I don't k
 
 ### 1.2 Legal boundary (non-negotiable)
 
-The product stores **metadata, recommendations, ratings, watchlists, trailers and legal watch-provider availability**. It must not host, index, proxy, link to or facilitate unauthorized copies of copyrighted works.
+The product stores **metadata, recommendations, ratings, watchlists, trailers, legal watch-provider availability, and authorized external movie download/torrent links**. It must not host copyrighted movie files without distribution rights, proxy unauthorized video streams, bypass DRM, or link to piracy websites or unauthorized torrent sources.
 
-Out of scope permanently: streaming without rights; download links; torrent/magnet links; DRM bypass; concealed third-party download infrastructure; user-submitted "download" URLs.
+All external movie download URLs (`downloadLink`) and `.torrent`/magnet links (`torrentLink`) must represent distribution authorized by the copyright holder, licensed distributor, public-domain status, or applicable open licence.
+
+Out of scope permanently: unauthorized distribution of copyrighted movies; piracy websites and unauthorized torrent sources; DRM bypass or circumvention; unauthorized video streaming or proxying; hosting copyrighted movie files without distribution rights; bypassing legitimate streaming-provider restrictions; user-submitted download or external URLs.
 
 ### 1.3 Problem
 
@@ -25,7 +27,7 @@ Secondary: return visits, taste profile, provider click-through, support for mov
 
 ### 1.5 Non-goals
 
-Streaming, downloads, hosting media, bypassing provider restrictions, impersonating a provider.
+Hosting copyrighted media files without distribution rights, unauthorized streaming, piracy downloads, bypassing provider restrictions or DRM, impersonating a provider.
 
 ### 1.6 Personas
 
@@ -62,6 +64,19 @@ Streaming, downloads, hosting media, bypassing provider restrictions, impersonat
 Examples: "Something like Interstellar but shorter." / "A psychological anime under 24 episodes." / "A funny movie for three friends." / "Emotional but not depressing."
 
 **Other:** density toggle (Compact/Comfortable), region picker, **Surprise me**, **Suggest a title** (titles only, never links), consent banner, data-source attribution footer.
+
+#### Movie Download and Torrent Links
+
+WatchPilot supports external movie download URLs and torrent references as an additional movie discovery feature for distribution authorized by the copyright holder, licensed distributor, public-domain status, or applicable open licence.
+
+The feature includes:
+- Optional direct download links (`downloadLink`).
+- Optional torrent URLs (`torrentLink`).
+- Optional magnet links (`torrentLink`).
+- External link opening from movie details pages (rendered only when the corresponding link exists).
+- Admin-managed link creation, editing, and removal within the existing movie management workflow.
+
+Existing movie discovery, AI recommendations, streaming availability, watchlists, ratings, reviews, and other MVP functionality remain unchanged.
 
 ### 3.3 Recommendation scoring (starting heuristic)
 

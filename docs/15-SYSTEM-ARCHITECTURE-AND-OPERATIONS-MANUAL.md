@@ -6,7 +6,7 @@
 
 ## 1. Project Analysis & System Summary
 
-**WatchPilot** is a lawful movie and anime discovery platform designed to help users find what to watch and where to stream it legally. It enforces a strict zero-piracy model: it does not host or link to torrents, magnet links, or unauthorized stream proxies; all watch links point to verified HTTPS provider pages with regional freshness timestamps.
+**WatchPilot** is a lawful movie and anime discovery platform designed to help users find what to watch, where to stream it legally, and where to access authorized external movie downloads or torrents. It enforces an anti-piracy model: it does not host copyrighted media files without distribution rights, bypass DRM, proxy unauthorized streams, or link to piracy websites or unauthorized torrent sources; streaming watch links point to verified HTTPS provider pages with regional freshness timestamps, and optional admin-managed `downloadLink` / `torrentLink` fields on movies are restricted to authorized, licensed, public-domain, or open-license distribution.
 
 ### System Verification Summary
 - **Framework:** Next.js 15.1.7 (App Router), React 19.0.0, TypeScript 5.7.3 strict mode.
@@ -137,7 +137,7 @@ WatchPilot/
 │       ├── audit.ts            # Staff mutation audit logging utility
 │       └── sanitizer.ts        # Input sanitization and zero-URL enforcement
 └── scripts/
-    └── legal-scan.sh           # Security scan asserting no pirate/download patterns exist
+    └── legal-scan.sh           # Security scan asserting no prohibited piracy, DRM-bypass, stream-proxy, or unauthorized-distribution patterns exist
 ```
 
 ---
@@ -807,7 +807,7 @@ volumes:
 
 | Area | Rating | Status & Observations |
 |---|:---:|---|
-| **Zero-Piracy Enforcement** | 🟢 Low Risk | No torrent, magnet, or file-host links accepted anywhere. Enforced via allowlist validation and `scripts/legal-scan.sh`. |
+| **Anti-Piracy Enforcement** | 🟢 Low Risk | Piracy sites, unauthorized torrent sources, DRM bypass, and unauthorized stream proxies are prohibited. Streaming links use `ProviderDomain` allowlist validation; optional movie `downloadLink`/`torrentLink` fields require authorized distribution and `BlockedDomain` checks; `scripts/legal-scan.sh` enforces CI and commit checks. |
 | **Authentication (Local Mode)** | 🟡 Medium | In local development, credentials provider allows mock role selection for testing. In production, connect an OAuth or Magic-Link email provider. |
 | **Authorization & RBAC** | 🟢 Low Risk | Enforced in `src/middleware.ts` and in every individual API handler via `requireAdminRole`. |
 | **SQL Injection** | 🟢 Low Risk | All queries use Prisma parameterized prepared statements and tagged templates (`Prisma.sql`). |

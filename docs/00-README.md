@@ -2,9 +2,9 @@
 
 **Version:** 1.1 | **Working name:** WatchPilot (final brand TBD) | **Tagline:** Stop scrolling. Start watching.
 
-WatchPilot is a lawful movie and anime discovery platform: catalog, search, AI-assisted recommendations, watchlists, ratings and **legal** watch-provider availability, with an admin panel to manage titles, pictures, links, banners and pages.
+WatchPilot is a lawful movie and anime discovery platform: catalog, search, AI-assisted recommendations, watchlists, ratings, **legal** watch-provider availability, and authorized external movie download/torrent links, with an admin panel to manage titles, pictures, links, banners and pages.
 
-It takes layout and interaction ideas from two reference catalog sites (a dense portal style and a modern dark catalog style) and deliberately excludes their download functionality, branding, copy and ad behavior.
+It takes layout and interaction ideas from two reference catalog sites (a dense portal style and a modern dark catalog style) and deliberately excludes their unauthorized download behavior, branding, copy and ad behavior.
 
 ## Documents
 
@@ -36,7 +36,7 @@ It takes layout and interaction ideas from two reference catalog sites (a dense 
 | `prompts/` | Master prompt and one prompt per sprint for Antigravity |
 | `prisma/schema.prisma`, `prisma.config.ts` | Database schema and Prisma 7 config |
 | `schemas/movie-discovery-intent.schema.json` | Canonical AI intent schema |
-| `scripts/legal-scan.sh` | Fails the build on forbidden piracy-related patterns |
+| `scripts/legal-scan.sh` | Fails the build on prohibited piracy, DRM-bypass, stream-proxy, and unauthorized-distribution patterns |
 | `.env.example` | Required environment variables |
 
 ## Source-of-truth rules
@@ -48,4 +48,4 @@ It takes layout and interaction ideas from two reference catalog sites (a dense 
 
 ## Important boundary
 
-Do not copy names, logos, artwork, text, domains, branding or download infrastructure from the reference sites. Recreate UX patterns only.
+Do not copy names, logos, artwork, text, domains, branding or unauthorized download infrastructure from the reference sites. Recreate UX patterns only.

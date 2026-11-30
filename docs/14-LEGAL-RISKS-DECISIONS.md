@@ -17,7 +17,7 @@
 |---|---|
 | Availability data for India is incomplete or stale | Show freshness; fold stale rows; "Confirm on provider's site"; never guess |
 | Metadata/provider licence terms restrict commercial use | Adapter pattern; confirm terms before launch (D1/D2); have a fallback source |
-| Users expect download links (reference-site audiences) | Clear "Where to watch" framing; Suggest-a-title flow; no workaround features |
+| Users expect unauthorized download links (reference-site audiences) | Clear "Where to watch" framing; Suggest-a-title flow; optional admin-managed `downloadLink`/`torrentLink` on movies strictly limited to authorized, licensed, public-domain, or open-license distribution; no piracy workaround features |
 | LLM cost/latency | Cache parsed intents; rules-based fallback; rate limits |
 | Thin SEO pages | Quality gate and `noindex` until threshold |
 | Hindi typography/rendering issues | Noto Sans Devanagari in font stack; test early |

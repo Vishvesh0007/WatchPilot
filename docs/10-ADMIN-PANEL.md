@@ -21,7 +21,7 @@ Every write is recorded in `AuditLog` (who, what, before/after). Admin accounts 
 | Module | What you can do |
 |---|---|
 | **Dashboard** | Counts (titles, users, reports), top searches, searches with zero results, stale availability alerts |
-| **Titles** | Search, create, edit, merge duplicates, hide/unhide; edit synopsis, genres, moods, languages, cast, runtime; lock fields so automatic imports don't overwrite your edits; view source and last-imported time |
+| **Titles** | Search, create, edit, merge duplicates, hide/unhide; edit synopsis, genres, moods, languages, cast, runtime, and optional authorized movie `Download Link` / `Torrent Link` fields; lock fields so automatic imports don't overwrite your edits; view source and last-imported time |
 | **Images** | Replace poster, backdrop, logo, gallery stills per title (see 9B.3); crop presets (2:3 poster, 16:9 backdrop); alt text required |
 | **Where to watch** | Add/edit/expire availability rows: provider, type, region, price, quality, audio, link (see 9B.4); bulk CSV import; "recheck now" |
 | **Providers** | Manage provider list, logos, and the allowed-domain list |
@@ -45,15 +45,18 @@ Every write is recorded in `AuditLog` (who, what, before/after). Admin accounts 
 ### 9B.4 Links: what is allowed
 
 - **Watch links** must belong to a provider in the allowed-domain list (ADMIN-managed). The form validates: HTTPS, domain on the list, URL normalized, not a redirector or shortener, region chosen, type chosen. Anything else is rejected with the reason.
-- **Banner/promo links** may point to external sites but cannot be download, torrent or file-host links; domains are checked against a blocklist, and each banner link is saved with `rel="noopener noreferrer sponsored"`.
+- **Movie Download and Torrent Links** (managed within the existing movie creation and editing workflow—no separate management dashboard):
+  - **Download Link (`downloadLink`)**: Direct external movie download URL. Optional field. Editable and removable independently by authorized administrators (`EDITOR` / `ADMIN`).
+  - **Torrent Link (`torrentLink`)**: Supports `.torrent` URLs and `magnet:` links. Optional field. Editable and removable independently by authorized administrators (`EDITOR` / `ADMIN`).
+  - **Authorization & safety constraints**: Exposed and managed for movies only; links must represent distribution authorized by the copyright holder, licensed distributor, public-domain status, or applicable open licence; validated against `BlockedDomain` and prohibited piracy/file-host patterns; protected by existing admin authentication, RBAC (`EDITOR` / `ADMIN`), Zod validation, and `AuditLog`.
+- **Banner/promo links** may point to external sites but cannot point to piracy websites, unauthorized download/torrent sources, or blocked file-host domains; domains are checked against `BlockedDomain`, and each banner link is saved with `rel="noopener noreferrer sponsored"`.
 - **Footer/menu links** (About, Contact, Terms, social) are free-form but admin-only and logged.
-- The admin panel has **no field** for download links, magnet links or file-host URLs.
 
 ### 9B.5 Additional data models
 
 Models for admin/CMS (`Asset`, `Banner`, `HomeSection`, `SiteSetting`, `LandingPage`, `ProviderDomain`, `BlockedDomain`) are defined in `prisma/schema.prisma`.
 
-Also add to `Media`: `lockedFields Json?` (fields protected from import overwrite), `hidden Boolean @default(false)`, and `posterAssetId`, `backdropAssetId` (optional, override the source image).
+Also add to `Media`: `lockedFields Json?` (fields protected from import overwrite), `hidden Boolean @default(false)`, `posterAssetId`, `backdropAssetId` (optional, override the source image), and nullable `downloadLink String?` / `torrentLink String?` fields (exposed and managed for movies only).
 
 ### 9B.6 Admin API (all require role check + audit log)
 

@@ -24,7 +24,7 @@ Build:
 Acceptance:
 - Each module has role-based tests (allowed and forbidden).
 - Every write produces an AuditLog row with before/after.
-- There is no field anywhere in the admin that accepts a download, torrent or file-host URL; tests assert server-side rejection.
+- There is no field anywhere in the admin that accepts unauthorized distribution links, piracy/blocked domains, or unauthorized file-host URLs (optional movie `downloadLink` and `torrentLink` fields must enforce `BlockedDomain` checks and authorized-distribution policy); tests assert server-side rejection of prohibited links.
 - Draft changes are invisible publicly until published.
 
 Follow the master prompt process: Implementation Plan artifact first and wait for my approval; small commits; run /verify; browser-verify at 360/768/1280px in dark and light; finish with a Walkthrough artifact. Tick completed items in docs/13-MVP-CHECKLIST.md. Do not start the next sprint.

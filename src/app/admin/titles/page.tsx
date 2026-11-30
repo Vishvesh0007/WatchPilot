@@ -17,6 +17,8 @@ import {
   EyeOff,
   AlertCircle,
   X,
+  Plus,
+  Trash2,
 } from "lucide-react";
 
 interface AdminMediaItem {
@@ -43,6 +45,23 @@ export default function AdminTitlesPage() {
   const [mergeModalItem, setMergeModalItem] = useState<AdminMediaItem | null>(null);
   const [targetMergeId, setTargetMergeId] = useState("");
   const [mergeLoading, setMergeLoading] = useState(false);
+  const [createModalOpen, setCreateModalOpen] = useState(false);
+  const [createSaving, setCreateSaving] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<AdminMediaItem | null>(null);
+  const [deleteLoading, setDeleteLoading] = useState(false);
+  const [createForm, setCreateForm] = useState({
+    type: "MOVIE",
+    title: "",
+    originalTitle: "",
+    releaseDate: "",
+    runtimeMinutes: "",
+    rating: "",
+    posterUrl: "",
+    synopsis: "",
+    downloadLink: "",
+    torrentLink: "",
+  });
   const [actionMessage, setActionMessage] = useState<string | null>(null);
 
   const fetchTitles = useCallback(async () => {
@@ -126,6 +145,86 @@ export default function AdminTitlesPage() {
     }
   };
 
+  const handleCreateSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setCreateSaving(true);
+    setCreateError(null);
+
+    try {
+      const payload: Record<string, unknown> = {
+        type: createForm.type,
+        title: createForm.title.trim(),
+        originalTitle: createForm.originalTitle.trim() || null,
+        releaseDate: createForm.releaseDate.trim() || null,
+        runtimeMinutes: createForm.runtimeMinutes ? Number(createForm.runtimeMinutes) : null,
+        rating: createForm.rating.trim() !== "" ? parseFloat(createForm.rating) : null,
+        posterUrl: createForm.posterUrl.trim() || null,
+        synopsis: createForm.synopsis.trim() || null,
+      };
+
+      if (createForm.type === "MOVIE") {
+        payload.downloadLink = createForm.downloadLink.trim() || null;
+        payload.torrentLink = createForm.torrentLink.trim() || null;
+      }
+
+      const res = await fetch("/api/v1/admin/media", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error?.message || data.message || "Failed to create title");
+      }
+
+      setActionMessage(`Created title '${createForm.title.trim()}' successfully.`);
+      setCreateModalOpen(false);
+      setCreateForm({
+        type: "MOVIE",
+        title: "",
+        originalTitle: "",
+        releaseDate: "",
+        runtimeMinutes: "",
+        rating: "",
+        posterUrl: "",
+        synopsis: "",
+        downloadLink: "",
+        torrentLink: "",
+      });
+      fetchTitles();
+      setTimeout(() => setActionMessage(null), 4000);
+    } catch (err: any) {
+      setCreateError(err.message || "Could not create title");
+    } finally {
+      setCreateSaving(false);
+    }
+  };
+
+  const handleDeleteConfirm = async () => {
+    if (!deleteTarget) return;
+    setDeleteLoading(true);
+    try {
+      const res = await fetch(`/api/v1/admin/media/${deleteTarget.id}`, {
+        method: "DELETE",
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error?.message || data.message || "Failed to remove title");
+      }
+
+      setTitles((prev) => prev.filter((t) => t.id !== deleteTarget.id));
+      setSelectedIds((prev) => prev.filter((id) => id !== deleteTarget.id));
+      setActionMessage(`Removed title '${deleteTarget.title}'.`);
+      setDeleteTarget(null);
+      setTimeout(() => setActionMessage(null), 4000);
+    } catch (err: any) {
+      setError(err.message || "Could not remove title");
+      setDeleteTarget(null);
+    } finally {
+      setDeleteLoading(false);
+    }
+  };
+
   return (
     <div className="flex flex-col gap-6 max-w-6xl">
       {/* Header */}
@@ -139,6 +238,17 @@ export default function AdminTitlesPage() {
             Manage metadata, merge duplicates, lock fields from automated imports, and configure legal availability.
           </p>
         </div>
+        <button
+          type="button"
+          onClick={() => {
+            setCreateError(null);
+            setCreateModalOpen(true);
+          }}
+          className="px-4 py-2 rounded-ctl bg-accent text-accent-ink font-semibold text-xs inline-flex items-center gap-1.5 hover:opacity-95 transition-opacity self-start sm:self-auto"
+        >
+          <Plus className="w-4 h-4" />
+          <span>Create Title</span>
+        </button>
       </div>
 
       {actionMessage && (
@@ -364,6 +474,15 @@ export default function AdminTitlesPage() {
                           >
                             <ExternalLink className="w-3.5 h-3.5" />
                           </Link>
+                          <button
+                            type="button"
+                            onClick={() => setDeleteTarget(item)}
+                            className="p-1.5 rounded text-muted hover:text-red-400 hover:bg-surface-2 transition-colors"
+                            title="Remove Title"
+                            aria-label={`Remove ${item.title}`}
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
                         </div>
                       </td>
                     </tr>
@@ -436,6 +555,321 @@ export default function AdminTitlesPage() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Create Title Modal */}
+      {createModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+          <div className="bg-surface border border-border rounded-card p-6 max-w-lg w-full max-h-[90vh] overflow-y-auto shadow-2xl flex flex-col gap-4">
+            <div className="flex items-center justify-between border-b border-border pb-3">
+              <h2 className="font-semibold text-sm text-text flex items-center gap-2">
+                <Plus className="w-4 h-4 text-accent" />
+                <span>Create Catalog Title</span>
+              </h2>
+              <button
+                type="button"
+                onClick={() => setCreateModalOpen(false)}
+                className="text-muted hover:text-text"
+                aria-label="Close create title modal"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {createError && (
+              <div
+                role="alert"
+                className="p-3 rounded-ctl bg-destructive/10 border border-destructive/30 text-destructive text-xs flex items-center gap-2"
+              >
+                <AlertCircle className="w-4 h-4 flex-shrink-0" />
+                <span>{createError}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleCreateSubmit} className="flex flex-col gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label
+                    htmlFor="create-title-type"
+                    className="text-[11px] font-semibold text-text uppercase tracking-wider block mb-1"
+                  >
+                    Content Type
+                  </label>
+                  <select
+                    id="create-title-type"
+                    value={createForm.type}
+                    onChange={(e) => {
+                      const nextType = e.target.value;
+                      setCreateForm((prev) => ({
+                        ...prev,
+                        type: nextType,
+                        downloadLink: nextType === "MOVIE" ? prev.downloadLink : "",
+                        torrentLink: nextType === "MOVIE" ? prev.torrentLink : "",
+                      }));
+                    }}
+                    className="w-full px-3 py-2 rounded-ctl bg-surface-2 border border-border text-xs text-text focus:outline-none focus:border-accent"
+                  >
+                    <option value="MOVIE">Movie</option>
+                    <option value="ANIME_MOVIE">Anime Movie</option>
+                    <option value="TV_SERIES">TV Series</option>
+                    <option value="ANIME_SERIES">Anime Series</option>
+                    <option value="TV_SHOW">TV Show</option>
+                    <option value="SPECIAL">Special</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="create-title-name"
+                    className="text-[11px] font-semibold text-text uppercase tracking-wider block mb-1"
+                  >
+                    Title
+                  </label>
+                  <input
+                    id="create-title-name"
+                    type="text"
+                    required
+                    value={createForm.title}
+                    onChange={(e) => setCreateForm({ ...createForm, title: e.target.value })}
+                    placeholder="Enter title"
+                    className="w-full px-3 py-2 rounded-ctl bg-surface-2 border border-border text-xs text-text focus:outline-none focus:border-accent"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label
+                    htmlFor="create-original-title"
+                    className="text-[11px] font-semibold text-text uppercase tracking-wider block mb-1"
+                  >
+                    Original Title
+                  </label>
+                  <input
+                    id="create-original-title"
+                    type="text"
+                    value={createForm.originalTitle}
+                    onChange={(e) => setCreateForm({ ...createForm, originalTitle: e.target.value })}
+                    placeholder="Optional native title"
+                    className="w-full px-3 py-2 rounded-ctl bg-surface-2 border border-border text-xs text-text focus:outline-none focus:border-accent"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label
+                      htmlFor="create-release-date"
+                      className="text-[11px] font-semibold text-text uppercase tracking-wider block mb-1"
+                    >
+                      Release Date
+                    </label>
+                    <input
+                      id="create-release-date"
+                      type="date"
+                      value={createForm.releaseDate}
+                      onChange={(e) => setCreateForm({ ...createForm, releaseDate: e.target.value })}
+                      onClick={(e) => {
+                        try {
+                          e.currentTarget.showPicker?.();
+                        } catch {
+                          // ignore if browser blocks programmatic showPicker
+                        }
+                      }}
+                      className="w-full px-2.5 py-2 rounded-ctl bg-surface-2 border border-border text-xs text-text focus:outline-none focus:border-accent dark:[color-scheme:dark] cursor-pointer"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="create-runtime"
+                      className="text-[11px] font-semibold text-text uppercase tracking-wider block mb-1"
+                    >
+                      Runtime (min)
+                    </label>
+                    <input
+                      id="create-runtime"
+                      type="number"
+                      min="1"
+                      value={createForm.runtimeMinutes}
+                      onChange={(e) =>
+                        setCreateForm({ ...createForm, runtimeMinutes: e.target.value })
+                      }
+                      placeholder="120"
+                      className="w-full px-2.5 py-2 rounded-ctl bg-surface-2 border border-border text-xs text-text focus:outline-none focus:border-accent"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label
+                    htmlFor="create-rating"
+                    className="text-[11px] font-semibold text-text uppercase tracking-wider block mb-1"
+                  >
+                    Rating (0.0 - 10.0)
+                  </label>
+                  <input
+                    id="create-rating"
+                    type="number"
+                    step="0.1"
+                    min="0"
+                    max="10"
+                    value={createForm.rating}
+                    onChange={(e) => setCreateForm({ ...createForm, rating: e.target.value })}
+                    placeholder="e.g. 8.5"
+                    className="w-full px-3 py-2 rounded-ctl bg-surface-2 border border-border text-xs text-text focus:outline-none focus:border-accent"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="create-poster-url"
+                    className="text-[11px] font-semibold text-text uppercase tracking-wider block mb-1"
+                  >
+                    Poster URL
+                  </label>
+                  <input
+                    id="create-poster-url"
+                    type="url"
+                    value={createForm.posterUrl}
+                    onChange={(e) => setCreateForm({ ...createForm, posterUrl: e.target.value })}
+                    placeholder="https://image.tmdb.org/t/p/w500/..."
+                    className="w-full px-3 py-2 rounded-ctl bg-surface-2 border border-border text-xs text-text focus:outline-none focus:border-accent"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="create-synopsis"
+                  className="text-[11px] font-semibold text-text uppercase tracking-wider block mb-1"
+                >
+                  Synopsis
+                </label>
+                <textarea
+                  id="create-synopsis"
+                  rows={3}
+                  value={createForm.synopsis}
+                  onChange={(e) => setCreateForm({ ...createForm, synopsis: e.target.value })}
+                  placeholder="Brief story summary..."
+                  className="w-full px-3 py-2 rounded-ctl bg-surface-2 border border-border text-xs text-text focus:outline-none focus:border-accent"
+                />
+              </div>
+
+              {createForm.type === "MOVIE" && (
+                <div className="p-3 rounded-card border border-border bg-surface-2/60 flex flex-col gap-3">
+                  <div className="text-[11px] font-semibold text-text uppercase tracking-wider">
+                    Authorized Distribution Links (Movies Only)
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="create-download-link"
+                      className="block text-xs font-semibold text-text mb-1"
+                    >
+                      Download Link
+                    </label>
+                    <input
+                      id="create-download-link"
+                      type="url"
+                      value={createForm.downloadLink}
+                      onChange={(e) =>
+                        setCreateForm({ ...createForm, downloadLink: e.target.value })
+                      }
+                      placeholder="Enter movie download URL"
+                      className="w-full px-3 py-2 rounded-ctl bg-surface border border-border text-xs text-text focus:outline-none focus:border-accent"
+                    />
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="create-torrent-link"
+                      className="block text-xs font-semibold text-text mb-1"
+                    >
+                      Torrent Link
+                    </label>
+                    <input
+                      id="create-torrent-link"
+                      type="text"
+                      value={createForm.torrentLink}
+                      onChange={(e) =>
+                        setCreateForm({ ...createForm, torrentLink: e.target.value })
+                      }
+                      placeholder="Enter torrent URL or magnet link"
+                      className="w-full px-3 py-2 rounded-ctl bg-surface border border-border text-xs text-text focus:outline-none focus:border-accent"
+                    />
+                  </div>
+
+                  <p className="text-[11px] text-muted leading-relaxed">
+                    Optional. Only authorized HTTPS download URLs, .torrent URLs, or magnet links
+                    (licensed, public domain, or open licence).
+                  </p>
+                </div>
+              )}
+
+              <div className="flex justify-end gap-2 pt-2 border-t border-border mt-2">
+                <button
+                  type="button"
+                  onClick={() => setCreateModalOpen(false)}
+                  className="px-3 py-1.5 rounded-ctl bg-surface-2 text-muted text-xs hover:text-text"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={createSaving || !createForm.title.trim()}
+                  className="px-4 py-1.5 rounded-ctl bg-accent text-accent-ink font-semibold text-xs hover:opacity-90 disabled:opacity-50"
+                >
+                  {createSaving ? "Creating..." : "Create Title"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Remove Title Confirmation Modal */}
+      {deleteTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+          <div className="bg-surface border border-border rounded-card p-6 max-w-md w-full shadow-2xl flex flex-col gap-4">
+            <div className="flex items-center justify-between border-b border-border pb-3">
+              <h2 className="font-semibold text-sm text-text flex items-center gap-2">
+                <Trash2 className="w-4 h-4 text-red-400" />
+                <span>Remove Title</span>
+              </h2>
+              <button
+                type="button"
+                onClick={() => setDeleteTarget(null)}
+                className="text-muted hover:text-text"
+                aria-label="Close remove title dialog"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-xs text-muted leading-relaxed">
+              Are you sure you want to permanently remove{" "}
+              <strong className="text-text">{deleteTarget.title}</strong>? This action will be
+              recorded in the audit log.
+            </p>
+            <div className="flex justify-end gap-2 pt-2 border-t border-border">
+              <button
+                type="button"
+                onClick={() => setDeleteTarget(null)}
+                className="px-3 py-1.5 rounded-ctl bg-surface-2 text-muted text-xs hover:text-text"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleDeleteConfirm}
+                disabled={deleteLoading}
+                className="px-4 py-1.5 rounded-ctl bg-red-600 text-white font-semibold text-xs hover:bg-red-700 disabled:opacity-50"
+              >
+                {deleteLoading ? "Removing..." : "Remove Title"}
+              </button>
+            </div>
           </div>
         </div>
       )}

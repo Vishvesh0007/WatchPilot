@@ -34,6 +34,6 @@ Basic routes are listed here; the full admin API, roles and panel modules are in
 
 `POST /admin/media/import`, `PATCH /admin/media/:id`, `POST /admin/reports/:id/resolve`.
 
-### Provider link safety
+### Provider and distribution link safety
 
-URLs must be verified, normalized, HTTPS, tied to a known provider, region-aware. Arbitrary user-submitted URLs are never accepted as watch destinations. Reviews, collections and suggestions containing links are rejected or stripped.
+Streaming watch URLs must be verified, normalized, HTTPS, tied to a known provider (`ProviderDomain`), and region-aware. Admin-managed movie `downloadLink` (external download URL) and `torrentLink` (`.torrent` URL or `magnet:` link) fields are restricted to authorized distribution (copyright holder, licensed distributor, public domain, or open licence), validated against `BlockedDomain`, protected by RBAC, and audit-logged (`10-ADMIN-PANEL.md`). Arbitrary user-submitted URLs are never accepted as watch or download destinations. Reviews, collections and suggestions containing links are rejected or stripped.

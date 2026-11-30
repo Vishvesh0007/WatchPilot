@@ -103,7 +103,7 @@ Default is Comfortable for new users; Compact is a header toggle, remembered loc
 
 ## 6. Explicit exclusions (legal)
 
-Not carried over from either reference: download buttons or links; file sizes, codecs, release-group naming; Telegram/WhatsApp "join" funnels; mirror/alternate-domain handling; "request a title" for pirated files (replace with "Suggest a title for the catalog"); third-party installer/browser ads; any logo, name, artwork or copy.
+Not carried over from either reference: unauthorized download/piracy links or walls of release-group download buttons (authorized admin-managed Download/Torrent links on movie detail pages are governed by `02-PRD.md`); file sizes, codecs, release-group naming; Telegram/WhatsApp "join" funnels; mirror/alternate-domain handling; "request a title" for pirated files (replace with "Suggest a title for the catalog"); third-party installer/browser ads; any logo, name, artwork or copy.
 
 ## 7. UX principle
 

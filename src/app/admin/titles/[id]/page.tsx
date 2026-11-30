@@ -18,13 +18,16 @@ export default function AdminTitleEditPage({ params }: TitleEditProps) {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const [formData, setFormData] = useState({
+    type: "",
     title: "",
     originalTitle: "",
     synopsis: "",
     runtimeMinutes: 0,
-    rating: 0,
+    rating: "",
     posterUrl: "",
     backdropUrl: "",
+    downloadLink: "",
+    torrentLink: "",
     hidden: false,
     lockedFields: [] as string[],
   });
@@ -45,13 +48,16 @@ export default function AdminTitleEditPage({ params }: TitleEditProps) {
         const data = await res.json();
         const m = data.media;
         setFormData({
+          type: m.type || "",
           title: m.title || "",
           originalTitle: m.originalTitle || "",
           synopsis: m.synopsis || "",
           runtimeMinutes: m.runtimeMinutes || 0,
-          rating: m.rating || 0,
+          rating: m.rating !== null && m.rating !== undefined ? String(m.rating) : "",
           posterUrl: m.posterUrl || "",
           backdropUrl: m.backdropUrl || "",
+          downloadLink: m.downloadLink || "",
+          torrentLink: m.torrentLink || "",
           hidden: Boolean(m.hidden),
           lockedFields: Array.isArray(m.lockedFields) ? m.lockedFields : [],
         });
@@ -83,25 +89,32 @@ export default function AdminTitleEditPage({ params }: TitleEditProps) {
     setErrorMsg(null);
 
     try {
+      const payload: Record<string, unknown> = {
+        title: formData.title,
+        originalTitle: formData.originalTitle || null,
+        synopsis: formData.synopsis || null,
+        runtimeMinutes: Number(formData.runtimeMinutes) || null,
+        rating: formData.rating.trim() !== "" ? parseFloat(formData.rating) : null,
+        posterUrl: formData.posterUrl || null,
+        backdropUrl: formData.backdropUrl || null,
+        hidden: formData.hidden,
+        lockedFields: formData.lockedFields,
+      };
+
+      if (formData.type === "MOVIE") {
+        payload.downloadLink = formData.downloadLink.trim() || null;
+        payload.torrentLink = formData.torrentLink.trim() || null;
+      }
+
       const res = await fetch(`/api/v1/admin/media/${id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          title: formData.title,
-          originalTitle: formData.originalTitle || null,
-          synopsis: formData.synopsis || null,
-          runtimeMinutes: Number(formData.runtimeMinutes) || null,
-          rating: Number(formData.rating) || null,
-          posterUrl: formData.posterUrl || null,
-          backdropUrl: formData.backdropUrl || null,
-          hidden: formData.hidden,
-          lockedFields: formData.lockedFields,
-        }),
+        body: JSON.stringify(payload),
       });
 
       if (!res.ok) {
         const data = await res.json();
-        throw new Error(data.message || "Failed to save title");
+        throw new Error(data.error?.message || data.message || "Failed to save title");
       }
 
       setSuccessMsg("Title metadata saved successfully and audit log recorded.");
@@ -221,9 +234,10 @@ export default function AdminTitleEditPage({ params }: TitleEditProps) {
                   step="0.1"
                   min="0"
                   max="10"
+                  placeholder="e.g. 8.5"
                   value={formData.rating}
                   onChange={(e) =>
-                    setFormData({ ...formData, rating: parseFloat(e.target.value) || 0 })
+                    setFormData({ ...formData, rating: e.target.value })
                   }
                   className="w-full px-3 py-2 rounded-ctl bg-surface border border-border text-xs text-text focus:outline-none focus:border-accent"
                 />
@@ -260,6 +274,75 @@ export default function AdminTitleEditPage({ params }: TitleEditProps) {
                 <div className="w-9 h-5 bg-surface-2 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-border after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-destructive"></div>
               </label>
             </div>
+
+            {formData.type === "MOVIE" && (
+              <div className="p-4 rounded-card border border-border bg-surface flex flex-col gap-3">
+                <div className="text-xs font-semibold text-text">
+                  Authorized Movie Distribution Links
+                </div>
+                <p className="text-[11px] text-muted leading-relaxed">
+                  Optional external HTTPS download URLs, .torrent URLs, or magnet links authorized
+                  by copyright holder, licensed distributor, public domain, or open licence. Clear a
+                  field to remove the link.
+                </p>
+
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label
+                      htmlFor="edit-download-link"
+                      className="block text-xs font-semibold text-text"
+                    >
+                      Download Link
+                    </label>
+                    {formData.downloadLink && (
+                      <button
+                        type="button"
+                        onClick={() => setFormData({ ...formData, downloadLink: "" })}
+                        className="text-[11px] text-muted hover:text-text underline"
+                      >
+                        Clear
+                      </button>
+                    )}
+                  </div>
+                  <input
+                    id="edit-download-link"
+                    type="url"
+                    value={formData.downloadLink}
+                    onChange={(e) => setFormData({ ...formData, downloadLink: e.target.value })}
+                    placeholder="Enter movie download URL"
+                    className="w-full px-3 py-2 rounded-ctl bg-surface-2 border border-border text-xs text-text focus:outline-none focus:border-accent"
+                  />
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label
+                      htmlFor="edit-torrent-link"
+                      className="block text-xs font-semibold text-text"
+                    >
+                      Torrent Link
+                    </label>
+                    {formData.torrentLink && (
+                      <button
+                        type="button"
+                        onClick={() => setFormData({ ...formData, torrentLink: "" })}
+                        className="text-[11px] text-muted hover:text-text underline"
+                      >
+                        Clear
+                      </button>
+                    )}
+                  </div>
+                  <input
+                    id="edit-torrent-link"
+                    type="text"
+                    value={formData.torrentLink}
+                    onChange={(e) => setFormData({ ...formData, torrentLink: e.target.value })}
+                    placeholder="Enter torrent URL or magnet link"
+                    className="w-full px-3 py-2 rounded-ctl bg-surface-2 border border-border text-xs text-text focus:outline-none focus:border-accent"
+                  />
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Right Column: Visual Assets & Locked Fields */}

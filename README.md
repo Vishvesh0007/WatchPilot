@@ -38,11 +38,11 @@ Open [http://localhost:3000](http://localhost:3000) to view the application.
 - `pnpm lint`: Runs ESLint code style checks
 - `pnpm typecheck`: Strict TypeScript type inspection
 - `pnpm test`: Runs Vitest unit tests
-- `pnpm legal-scan`: Validates codebase against piracy patterns
+- `pnpm legal-scan`: Validates codebase against piracy, DRM-bypass, stream-proxy, and unauthorized-distribution patterns
 - `pnpm db:migrate`: Executes Prisma database migrations
 - `pnpm db:seed`: Seeds genres, moods, and legal provider allowlists
 
 ## Architecture & Compliance Notes
-- **Legal Safe Guardrail:** WatchPilot is purely a discovery and recommendation engine. No torrents, magnet links, file downloads, or unauthorized streams are ever stored or proxied.
+- **Legal Safe Guardrail:** WatchPilot is a lawful discovery and recommendation engine. Unauthorized distribution, piracy websites, unauthorized torrent sources, DRM bypass, unauthorized video proxying, and hosting copyrighted movie files without distribution rights are prohibited. Optional admin-managed movie `downloadLink` and `torrentLink` fields must represent authorized, licensed, public-domain, or open-license distribution.
 - **Tokens Only:** All styling strictly adheres to the "Projection Booth" design tokens (`src/styles/tokens.css`).
 - **RBAC:** `/admin` routes require authenticated sessions with `EDITOR`, `MODERATOR`, or `ADMIN` roles.

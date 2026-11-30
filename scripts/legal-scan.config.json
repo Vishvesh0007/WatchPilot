@@ -1,0 +1,35 @@
+{
+  "blockedDomains": [
+    "thepiratebay.org",
+    "1337x.to",
+    "rarbg.to",
+    "yts.mx",
+    "fmovies.to",
+    "123movies.to",
+    "torrentgalaxy.to",
+    "rapidgator.net",
+    "mega.nz",
+    "zippyshare.com",
+    "mediafire.com",
+    "uploaded.net",
+    "gdflix.cfd",
+    "pixeldrain.com"
+  ],
+  "blockedHostKeywords": [
+    "gdflix",
+    "pixeldrain"
+  ],
+  "blocklistDefinitionFiles": [
+    "src/adapters/availability/validator.ts"
+  ],
+  "scanDirs": [
+    "src",
+    "prisma",
+    "schemas"
+  ],
+  "ignoreDirs": [
+    "node_modules",
+    ".next",
+    ".git"
+  ]
+}

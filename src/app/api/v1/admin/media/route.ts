@@ -1,17 +1,29 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import { requireAdminRole } from "@/lib/admin-auth";
+import { formatApiError } from "@/lib/validation";
+import { logAuditAction } from "@/lib/audit";
 import { getMediaList } from "@/modules/media/service";
+import {
+  AdminCreateMediaSchema,
+  isMovieType,
+  validateMovieDistributionLinks,
+} from "@/modules/media/distribution-links";
+import { adminMediaStore, invalidateMediaCache } from "@/modules/media/admin-store";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest) {
+  const authResult = await requireAdminRole(request, ["EDITOR", "ADMIN"]);
+  if (authResult.errorResponse) return authResult.errorResponse;
+
   const { searchParams } = new URL(request.url);
   const q = searchParams.get("q") || "";
   const page = Math.max(1, parseInt(searchParams.get("page") || "1", 10));
   const limit = Math.min(100, Math.max(1, parseInt(searchParams.get("limit") || "20", 10)));
 
   try {
-    const where: any = {};
+    const where: Record<string, unknown> = {};
     if (q) {
       where.OR = [
         { title: { contains: q, mode: "insensitive" } },
@@ -43,6 +55,8 @@ export async function GET(request: NextRequest) {
           releaseDate: item.releaseDate,
           rating: item.rating,
           posterUrl: item.posterUrl,
+          downloadLink: isMovieType(item.type) ? (item.downloadLink ?? null) : null,
+          torrentLink: isMovieType(item.type) ? (item.torrentLink ?? null) : null,
           hidden: item.hidden,
           lockedFields: (item.lockedFields as string[]) || [],
           genres: item.genres.map((g) => g.genre.name),
@@ -58,12 +72,30 @@ export async function GET(request: NextRequest) {
       });
     }
   } catch {
-    // Database query failed, fallback to fixtures
+    // Database query failed, fallback to offline store + fixtures
   }
 
-  // Fallback using fixtures
-  const result = await getMediaList({ page, limit: 100 });
-  let filtered = result.items;
+  const storedItems = Array.from(adminMediaStore.values()).map((item) => ({
+    ...item,
+    downloadLink: isMovieType(item.type) ? item.downloadLink : null,
+    torrentLink: isMovieType(item.type) ? item.torrentLink : null,
+    availabilityCount: item.availability?.length || 0,
+  }));
+
+  const result = await getMediaList({ page: 1, limit: 100 });
+  const fixtureItems = result.items
+    .filter((f) => !adminMediaStore.has(f.id))
+    .map((item) => ({
+      ...item,
+      downloadLink: null,
+      torrentLink: null,
+      hidden: false,
+      lockedFields: [] as string[],
+      availabilityCount: item.availability?.length || 0,
+      updatedAt: new Date().toISOString(),
+    }));
+
+  let filtered = [...storedItems, ...fixtureItems];
   if (q) {
     const lower = q.toLowerCase();
     filtered = filtered.filter(
@@ -76,13 +108,7 @@ export async function GET(request: NextRequest) {
   const pagedItems = filtered.slice((page - 1) * limit, page * limit);
 
   return NextResponse.json({
-    items: pagedItems.map((item) => ({
-      ...item,
-      hidden: false,
-      lockedFields: [],
-      availabilityCount: item.availability?.length || 0,
-      updatedAt: new Date().toISOString(),
-    })),
+    items: pagedItems,
     pagination: {
       page,
       limit,
@@ -90,4 +116,170 @@ export async function GET(request: NextRequest) {
       totalPages: Math.ceil(filtered.length / limit) || 1,
     },
   });
+}
+
+export async function POST(request: NextRequest) {
+  const authResult = await requireAdminRole(request, ["EDITOR", "ADMIN"]);
+  if (authResult.errorResponse) return authResult.errorResponse;
+
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json(
+      formatApiError("INVALID_JSON", "Request body must be valid JSON."),
+      { status: 400 }
+    );
+  }
+
+  const parsed = AdminCreateMediaSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json(
+      formatApiError(
+        "VALIDATION_FAILED",
+        parsed.error.issues[0]?.message || "Invalid media payload.",
+        parsed.error.issues.map((issue) => ({
+          field: issue.path.join("."),
+          message: issue.message,
+        }))
+      ),
+      { status: 400 }
+    );
+  }
+
+  const data = parsed.data;
+  const linkValidation = await validateMovieDistributionLinks({
+    type: data.type,
+    downloadLink: data.downloadLink,
+    torrentLink: data.torrentLink,
+  });
+
+  if (!linkValidation.isValid) {
+    return NextResponse.json(
+      formatApiError(linkValidation.code, linkValidation.message, [
+        { field: linkValidation.field, message: linkValidation.message },
+      ]),
+      { status: 400 }
+    );
+  }
+
+  let parsedReleaseDate: Date | null = null;
+  if (data.releaseDate && data.releaseDate.trim() !== "") {
+    const d = new Date(data.releaseDate);
+    if (Number.isNaN(d.getTime())) {
+      return NextResponse.json(
+        formatApiError("VALIDATION_FAILED", "Invalid releaseDate format.", [
+          { field: "releaseDate", message: "Invalid release date." },
+        ]),
+        { status: 400 }
+      );
+    }
+    parsedReleaseDate = d;
+  }
+
+  const normalizedDownloadLink = isMovieType(data.type)
+    ? (linkValidation.downloadLink ?? null)
+    : null;
+  const normalizedTorrentLink = isMovieType(data.type)
+    ? (linkValidation.torrentLink ?? null)
+    : null;
+
+  let createdMedia: {
+    id: string;
+    type: string;
+    title: string;
+    originalTitle: string | null;
+    synopsis: string | null;
+    releaseDate: Date | null;
+    runtimeMinutes: number | null;
+    originCountry: string | null;
+    rating: number | null;
+    posterUrl: string | null;
+    backdropUrl: string | null;
+    trailerUrl: string | null;
+    downloadLink: string | null;
+    torrentLink: string | null;
+    hidden: boolean;
+    lockedFields: unknown;
+  };
+
+  try {
+    createdMedia = await db.media.create({
+      data: {
+        type: data.type,
+        title: data.title,
+        originalTitle: data.originalTitle || null,
+        synopsis: data.synopsis || null,
+        releaseDate: parsedReleaseDate,
+        runtimeMinutes: data.runtimeMinutes ?? null,
+        originCountry: data.originCountry || null,
+        rating: data.rating ?? null,
+        posterUrl: data.posterUrl ?? null,
+        backdropUrl: data.backdropUrl ?? null,
+        trailerUrl: data.trailerUrl ?? null,
+        downloadLink: normalizedDownloadLink,
+        torrentLink: normalizedTorrentLink,
+        hidden: data.hidden ?? false,
+        lockedFields: data.lockedFields ?? [],
+      },
+    });
+  } catch {
+    const fallbackId = `media-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const offlineRecord = {
+      id: fallbackId,
+      type: data.type,
+      title: data.title,
+      originalTitle: data.originalTitle || null,
+      synopsis: data.synopsis || null,
+      releaseDate: parsedReleaseDate,
+      runtimeMinutes: data.runtimeMinutes ?? null,
+      originCountry: data.originCountry || null,
+      rating: data.rating ?? null,
+      ratingCount: 0,
+      popularity: 0,
+      posterUrl: data.posterUrl ?? null,
+      backdropUrl: data.backdropUrl ?? null,
+      trailerUrl: data.trailerUrl ?? null,
+      downloadLink: normalizedDownloadLink,
+      torrentLink: normalizedTorrentLink,
+      hidden: data.hidden ?? false,
+      lockedFields: data.lockedFields ?? [],
+      genres: [],
+      moods: [],
+      languages: [],
+      availability: [],
+      updatedAt: new Date().toISOString(),
+    };
+    adminMediaStore.set(fallbackId, offlineRecord);
+    createdMedia = offlineRecord;
+  }
+
+  await logAuditAction({
+    actorId: authResult.user.id,
+    action: "MEDIA_CREATE",
+    targetType: "Media",
+    targetId: createdMedia.id,
+    meta: {
+      type: createdMedia.type,
+      title: createdMedia.title,
+      after: {
+        downloadLink: createdMedia.downloadLink,
+        torrentLink: createdMedia.torrentLink,
+      },
+    },
+  });
+
+  await invalidateMediaCache(createdMedia.id);
+
+  return NextResponse.json(
+    {
+      success: true,
+      media: {
+        ...createdMedia,
+        downloadLink: isMovieType(createdMedia.type) ? createdMedia.downloadLink : null,
+        torrentLink: isMovieType(createdMedia.type) ? createdMedia.torrentLink : null,
+      },
+    },
+    { status: 201 }
+  );
 }

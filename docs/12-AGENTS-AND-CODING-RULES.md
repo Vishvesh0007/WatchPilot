@@ -16,4 +16,4 @@ AI: interprets intent and explains; cannot invent catalog records or availabilit
 
 Security: validate every request; rate-limit public AI endpoints; RBAC on admin routes; no client-side secrets; sanitize rich text; log admin actions.
 
-Legal: do not add features for unauthorized streaming, torrenting, direct piracy downloads, DRM bypass, or concealed download infrastructure.
+Legal: do not add features for unauthorized streaming, unauthorized torrenting or piracy websites, unauthorized copyrighted distribution, DRM bypass, or bypassing streaming-provider restrictions. Optional admin-managed movie `downloadLink` and `torrentLink` features are permitted only for authorized, licensed, public-domain, or open-license distribution (`02-PRD.md`, `10-ADMIN-PANEL.md`).

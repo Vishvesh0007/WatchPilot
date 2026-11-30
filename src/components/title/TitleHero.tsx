@@ -14,6 +14,8 @@ import {
   Check,
   ChevronRight,
   ShieldCheck,
+  Download,
+  Magnet,
 } from "lucide-react";
 import { MediaDetail } from "@/modules/media/service";
 import { cn } from "@/lib/utils";
@@ -53,6 +55,22 @@ export function TitleHero({ media, onOpenTrailer, fitScore }: TitleHeroProps) {
       el.scrollIntoView({ behavior: "smooth" });
     }
   };
+
+  const isMovie = media.type === "MOVIE";
+  const safeDownloadLink =
+    isMovie && media.downloadLink && media.downloadLink.startsWith("https://")
+      ? media.downloadLink
+      : null;
+  const safeTorrentLink =
+    isMovie &&
+    media.torrentLink &&
+    (media.torrentLink.startsWith("https://") ||
+      media.torrentLink.toLowerCase().startsWith("magnet:?"))
+      ? media.torrentLink
+      : null;
+  const isMagnetTorrent = Boolean(
+    safeTorrentLink && safeTorrentLink.toLowerCase().startsWith("magnet:?")
+  );
 
   return (
     <div className="relative w-full overflow-hidden rounded-dialog border border-border bg-surface shadow-md">
@@ -220,6 +238,31 @@ export function TitleHero({ media, onOpenTrailer, fitScore }: TitleHeroProps) {
                 <Play className="w-4 h-4 text-accent fill-accent/20" />
                 <span>Watch Trailer</span>
               </button>
+            )}
+
+            {/* Authorized Movie Download & Torrent Actions */}
+            {safeDownloadLink && (
+              <a
+                href={safeDownloadLink}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-4 py-2.5 rounded-ctl border border-border bg-surface text-text hover:bg-surface-2 font-medium text-xs sm:text-sm inline-flex items-center gap-2 transition-colors"
+              >
+                <Download className="w-4 h-4 text-cue" />
+                <span>Download</span>
+              </a>
+            )}
+
+            {safeTorrentLink && (
+              <a
+                href={safeTorrentLink}
+                target={isMagnetTorrent ? undefined : "_blank"}
+                rel={isMagnetTorrent ? undefined : "noopener noreferrer"}
+                className="px-4 py-2.5 rounded-ctl border border-border bg-surface text-text hover:bg-surface-2 font-medium text-xs sm:text-sm inline-flex items-center gap-2 transition-colors"
+              >
+                <Magnet className="w-4 h-4 text-cue" />
+                <span>Torrent</span>
+              </a>
             )}
 
             {/* Save / Watchlist Toggle */}
