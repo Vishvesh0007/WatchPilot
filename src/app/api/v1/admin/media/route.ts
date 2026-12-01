@@ -55,6 +55,7 @@ export async function GET(request: NextRequest) {
           releaseDate: item.releaseDate,
           rating: item.rating,
           posterUrl: item.posterUrl,
+          watchNowLink: isMovieType(item.type) ? (item.watchNowLink ?? null) : null,
           downloadLink: isMovieType(item.type) ? (item.downloadLink ?? null) : null,
           torrentLink: isMovieType(item.type) ? (item.torrentLink ?? null) : null,
           hidden: item.hidden,
@@ -77,6 +78,7 @@ export async function GET(request: NextRequest) {
 
   const storedItems = Array.from(adminMediaStore.values()).map((item) => ({
     ...item,
+    watchNowLink: isMovieType(item.type) ? item.watchNowLink : null,
     downloadLink: isMovieType(item.type) ? item.downloadLink : null,
     torrentLink: isMovieType(item.type) ? item.torrentLink : null,
     availabilityCount: item.availability?.length || 0,
@@ -87,6 +89,7 @@ export async function GET(request: NextRequest) {
     .filter((f) => !adminMediaStore.has(f.id))
     .map((item) => ({
       ...item,
+      watchNowLink: null,
       downloadLink: null,
       torrentLink: null,
       hidden: false,
@@ -150,6 +153,7 @@ export async function POST(request: NextRequest) {
   const data = parsed.data;
   const linkValidation = await validateMovieDistributionLinks({
     type: data.type,
+    watchNowLink: data.watchNowLink,
     downloadLink: data.downloadLink,
     torrentLink: data.torrentLink,
   });
@@ -177,6 +181,9 @@ export async function POST(request: NextRequest) {
     parsedReleaseDate = d;
   }
 
+  const normalizedWatchNowLink = isMovieType(data.type)
+    ? (linkValidation.watchNowLink ?? null)
+    : null;
   const normalizedDownloadLink = isMovieType(data.type)
     ? (linkValidation.downloadLink ?? null)
     : null;
@@ -197,6 +204,7 @@ export async function POST(request: NextRequest) {
     posterUrl: string | null;
     backdropUrl: string | null;
     trailerUrl: string | null;
+    watchNowLink: string | null;
     downloadLink: string | null;
     torrentLink: string | null;
     hidden: boolean;
@@ -217,6 +225,7 @@ export async function POST(request: NextRequest) {
         posterUrl: data.posterUrl ?? null,
         backdropUrl: data.backdropUrl ?? null,
         trailerUrl: data.trailerUrl ?? null,
+        watchNowLink: normalizedWatchNowLink,
         downloadLink: normalizedDownloadLink,
         torrentLink: normalizedTorrentLink,
         hidden: data.hidden ?? false,
@@ -240,6 +249,7 @@ export async function POST(request: NextRequest) {
       posterUrl: data.posterUrl ?? null,
       backdropUrl: data.backdropUrl ?? null,
       trailerUrl: data.trailerUrl ?? null,
+      watchNowLink: normalizedWatchNowLink,
       downloadLink: normalizedDownloadLink,
       torrentLink: normalizedTorrentLink,
       hidden: data.hidden ?? false,
@@ -263,6 +273,7 @@ export async function POST(request: NextRequest) {
       type: createdMedia.type,
       title: createdMedia.title,
       after: {
+        watchNowLink: createdMedia.watchNowLink,
         downloadLink: createdMedia.downloadLink,
         torrentLink: createdMedia.torrentLink,
       },
@@ -276,6 +287,7 @@ export async function POST(request: NextRequest) {
       success: true,
       media: {
         ...createdMedia,
+        watchNowLink: isMovieType(createdMedia.type) ? createdMedia.watchNowLink : null,
         downloadLink: isMovieType(createdMedia.type) ? createdMedia.downloadLink : null,
         torrentLink: isMovieType(createdMedia.type) ? createdMedia.torrentLink : null,
       },

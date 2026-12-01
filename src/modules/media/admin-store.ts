@@ -16,6 +16,7 @@ export interface OfflineAdminMediaRecord {
   posterUrl: string | null;
   backdropUrl: string | null;
   trailerUrl: string | null;
+  watchNowLink: string | null;
   downloadLink: string | null;
   torrentLink: string | null;
   hidden: boolean;
@@ -97,6 +98,7 @@ function fixtureToRecord(
     posterUrl: match.posterUrl ?? null,
     backdropUrl: match.backdropUrl ?? null,
     trailerUrl: match.trailerUrl ?? null,
+    watchNowLink: null,
     downloadLink: null,
     torrentLink: null,
     hidden: false,

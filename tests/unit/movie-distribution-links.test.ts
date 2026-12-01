@@ -88,6 +88,7 @@ function makeMediaDetail(overrides: Partial<MediaDetail> = {}): MediaDetail {
     posterUrl: "https://archive.org/download/BigBuckBunny_124/poster.jpg",
     backdropUrl: null,
     trailerUrl: null,
+    watchNowLink: null,
     downloadLink: null,
     torrentLink: null,
     genres: ["Animation", "Comedy"],
@@ -422,6 +423,7 @@ describe("Movie Download Link & Torrent Link Feature", () => {
         targetId: created.id,
         meta: expect.objectContaining({
           after: {
+            watchNowLink: null,
             downloadLink: SAMPLE_DOWNLOAD_URL,
             torrentLink: null,
           },
@@ -607,5 +609,228 @@ describe("Movie Download Link & Torrent Link Feature", () => {
     );
     expect(htmlNonMovie).not.toContain(">Download<");
     expect(htmlNonMovie).not.toContain(">Torrent<");
+  });
+});
+
+describe("Movie Unrestricted Watch Now Link Feature", () => {
+  it("1 & 2. accepts any valid HTTP or HTTPS external URL including domains not in ProviderDomain without rewriting", async () => {
+    const externalHttpUrl = "http://custom-hosting.example.org/watch?movie=f1&part=1#player";
+    const externalHttpsUrl = "https://unregistered-video-host.io/embed/alpha?token=AbC123_XyZ";
+
+    const res1 = await createMediaPost(
+      buildJsonRequest(
+        "http://localhost:3000/api/v1/admin/media",
+        "POST",
+        {
+          type: "MOVIE",
+          title: "Unrestricted HTTP Watch Movie",
+          watchNowLink: externalHttpUrl,
+        },
+        "ADMIN"
+      )
+    );
+    expect(res1.status).toBe(201);
+    const json1 = await res1.json();
+    createdIds.push(json1.media.id);
+    expect(json1.media.watchNowLink).toBe(externalHttpUrl);
+
+    const res2 = await createMediaPost(
+      buildJsonRequest(
+        "http://localhost:3000/api/v1/admin/media",
+        "POST",
+        {
+          type: "MOVIE",
+          title: "Unrestricted HTTPS Watch Movie",
+          watchNowLink: externalHttpsUrl,
+        },
+        "EDITOR"
+      )
+    );
+    expect(res2.status).toBe(201);
+    const json2 = await res2.json();
+    createdIds.push(json2.media.id);
+    expect(json2.media.watchNowLink).toBe(externalHttpsUrl);
+  });
+
+  it("3 & 4. edits and clears Watch Now URL independently while preserving Download and Torrent links", async () => {
+    const initialWatch = "https://stream-alpha.example/movies/watch?id=1";
+    const updatedWatch = "https://stream-beta.example/v2/play/1?hd=true";
+
+    const createRes = await createMediaPost(
+      buildJsonRequest(
+        "http://localhost:3000/api/v1/admin/media",
+        "POST",
+        {
+          type: "MOVIE",
+          title: "Edit Clear Watch Now Movie",
+          watchNowLink: initialWatch,
+          downloadLink: SAMPLE_DOWNLOAD_URL,
+          torrentLink: SAMPLE_TORRENT_URL,
+        },
+        "ADMIN"
+      )
+    );
+    const created = (await createRes.json()).media;
+    createdIds.push(created.id);
+
+    // Edit watchNowLink
+    const editRes = await updateMediaPatch(
+      buildJsonRequest(
+        `http://localhost:3000/api/v1/admin/media/${created.id}`,
+        "PATCH",
+        { watchNowLink: updatedWatch },
+        "ADMIN"
+      ),
+      { params: Promise.resolve({ id: created.id }) }
+    );
+    expect(editRes.status).toBe(200);
+    const edited = (await editRes.json()).media;
+    expect(edited.watchNowLink).toBe(updatedWatch);
+    expect(edited.downloadLink).toBe(SAMPLE_DOWNLOAD_URL);
+    expect(edited.torrentLink).toBe(SAMPLE_TORRENT_URL);
+
+    // Clear watchNowLink using empty string
+    const clearRes = await updateMediaPatch(
+      buildJsonRequest(
+        `http://localhost:3000/api/v1/admin/media/${created.id}`,
+        "PATCH",
+        { watchNowLink: "" },
+        "EDITOR"
+      ),
+      { params: Promise.resolve({ id: created.id }) }
+    );
+    expect(clearRes.status).toBe(200);
+    const cleared = (await clearRes.json()).media;
+    expect(cleared.watchNowLink).toBeNull();
+    expect(cleared.downloadLink).toBe(SAMPLE_DOWNLOAD_URL);
+    expect(cleared.torrentLink).toBe(SAMPLE_TORRENT_URL);
+  });
+
+  it("5. saves a movie without a Watch Now URL and rejects malformed or non-HTTP(S) schemes", async () => {
+    const noWatchRes = await createMediaPost(
+      buildJsonRequest(
+        "http://localhost:3000/api/v1/admin/media",
+        "POST",
+        {
+          type: "MOVIE",
+          title: "No Watch Now Movie",
+        },
+        "ADMIN"
+      )
+    );
+    expect(noWatchRes.status).toBe(201);
+    const noWatchJson = await noWatchRes.json();
+    createdIds.push(noWatchJson.media.id);
+    expect(noWatchJson.media.watchNowLink).toBeNull();
+
+    for (const invalidWatchUrl of [
+      "not-a-url",
+      "javascript:alert(1)",
+      "ftp://files.example.com/movie.mp4",
+      "data:text/html,<script>alert(1)</script>",
+    ]) {
+      const badRes = await createMediaPost(
+        buildJsonRequest(
+          "http://localhost:3000/api/v1/admin/media",
+          "POST",
+          {
+            type: "MOVIE",
+            title: "Bad Watch Now URL",
+            watchNowLink: invalidWatchUrl,
+          },
+          "ADMIN"
+        )
+      );
+      expect(badRes.status).toBe(400);
+      const badJson = await badRes.json();
+      expect(badJson.error.code).toBe("VALIDATION_FAILED");
+    }
+
+    // Non-movie records cannot receive watchNowLink
+    const nonMovieRes = await createMediaPost(
+      buildJsonRequest(
+        "http://localhost:3000/api/v1/admin/media",
+        "POST",
+        {
+          type: "TV_SERIES",
+          title: "Series With Watch Now Rejected",
+          watchNowLink: "https://example.org/watch",
+        },
+        "ADMIN"
+      )
+    );
+    expect(nonMovieRes.status).toBe(400);
+    expect((await nonMovieRes.json()).error.code).toBe("INVALID_MEDIA_TYPE");
+  });
+
+  it("6, 7, 8, 9 & 10. returns watchNowLink in movie details API, renders Watch Now -> Download -> Torrent in order, and hides Watch Now when empty", async () => {
+    const watchUrl = "https://any-host.example/watch/film?quality=1080p&lang=en";
+    const createRes = await createMediaPost(
+      buildJsonRequest(
+        "http://localhost:3000/api/v1/admin/media",
+        "POST",
+        {
+          type: "MOVIE",
+          title: "Full Action Buttons Movie",
+          watchNowLink: watchUrl,
+          downloadLink: SAMPLE_DOWNLOAD_URL,
+          torrentLink: SAMPLE_TORRENT_URL,
+        },
+        "ADMIN"
+      )
+    );
+    const created = (await createRes.json()).media;
+    createdIds.push(created.id);
+
+    const detail = await getMediaDetail(created.id, "IN");
+    expect(detail?.watchNowLink).toBe(watchUrl);
+    expect(detail?.downloadLink).toBe(SAMPLE_DOWNLOAD_URL);
+    expect(detail?.torrentLink).toBe(SAMPLE_TORRENT_URL);
+
+    const apiRes = await getPublicMediaById(
+      new NextRequest(`http://localhost:3000/api/v1/media/${created.id}`),
+      { params: Promise.resolve({ id: created.id }) }
+    );
+    expect(apiRes.status).toBe(200);
+    const apiJson = await apiRes.json();
+    expect(apiJson.media.watchNowLink).toBe(watchUrl);
+
+    // Render TitleHero with all three buttons and verify exact URLs, attributes, and button order (Watch Now -> Download -> Torrent)
+    const htmlAllThree = renderToStaticMarkup(
+      React.createElement(TitleHero, {
+        media: makeMediaDetail({
+          watchNowLink: watchUrl,
+          downloadLink: SAMPLE_DOWNLOAD_URL,
+          torrentLink: SAMPLE_TORRENT_URL,
+        }),
+      })
+    );
+    expect(htmlAllThree).toContain(`href="${watchUrl.replace(/&/g, "&amp;")}"`);
+    expect(htmlAllThree).toContain(">Watch Now<");
+    expect(htmlAllThree).toContain(">Download<");
+    expect(htmlAllThree).toContain(">Torrent<");
+    expect(htmlAllThree).toContain('target="_blank"');
+    expect(htmlAllThree).toContain('rel="noopener noreferrer"');
+
+    const watchIdx = htmlAllThree.indexOf(">Watch Now<");
+    const downloadIdx = htmlAllThree.indexOf(">Download<");
+    const torrentIdx = htmlAllThree.indexOf(">Torrent<");
+    expect(watchIdx).toBeGreaterThan(-1);
+    expect(downloadIdx).toBeGreaterThan(watchIdx);
+    expect(torrentIdx).toBeGreaterThan(downloadIdx);
+
+    // Hidden when watchNowLink is empty while Download & Torrent still render
+    const htmlWithoutWatch = renderToStaticMarkup(
+      React.createElement(TitleHero, {
+        media: makeMediaDetail({
+          watchNowLink: null,
+          downloadLink: SAMPLE_DOWNLOAD_URL,
+          torrentLink: SAMPLE_TORRENT_URL,
+        }),
+      })
+    );
+    expect(htmlWithoutWatch).not.toContain(">Watch Now<");
+    expect(htmlWithoutWatch).toContain(">Download<");
+    expect(htmlWithoutWatch).toContain(">Torrent<");
   });
 });

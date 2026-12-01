@@ -57,6 +57,17 @@ export function TitleHero({ media, onOpenTrailer, fitScore }: TitleHeroProps) {
   };
 
   const isMovie = media.type === "MOVIE";
+  const safeWatchNowLink = (() => {
+    if (!isMovie || !media.watchNowLink) return null;
+    try {
+      const parsed = new URL(media.watchNowLink);
+      return parsed.protocol === "http:" || parsed.protocol === "https:"
+        ? media.watchNowLink
+        : null;
+    } catch {
+      return null;
+    }
+  })();
   const safeDownloadLink =
     isMovie && media.downloadLink && media.downloadLink.startsWith("https://")
       ? media.downloadLink
@@ -240,7 +251,19 @@ export function TitleHero({ media, onOpenTrailer, fitScore }: TitleHeroProps) {
               </button>
             )}
 
-            {/* Authorized Movie Download & Torrent Actions */}
+            {/* Movie Watch Now, Download & Torrent Actions */}
+            {safeWatchNowLink && (
+              <a
+                href={safeWatchNowLink}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-4 py-2.5 rounded-ctl border border-accent/60 bg-accent/15 text-text hover:bg-accent/25 font-semibold text-xs sm:text-sm inline-flex items-center gap-2 transition-colors shadow-sm"
+              >
+                <Play className="w-4 h-4 text-accent fill-accent/30" />
+                <span>Watch Now</span>
+              </a>
+            )}
+
             {safeDownloadLink && (
               <a
                 href={safeDownloadLink}

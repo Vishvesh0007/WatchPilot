@@ -26,6 +26,7 @@ export default function AdminTitleEditPage({ params }: TitleEditProps) {
     rating: "",
     posterUrl: "",
     backdropUrl: "",
+    watchNowLink: "",
     downloadLink: "",
     torrentLink: "",
     hidden: false,
@@ -56,6 +57,7 @@ export default function AdminTitleEditPage({ params }: TitleEditProps) {
           rating: m.rating !== null && m.rating !== undefined ? String(m.rating) : "",
           posterUrl: m.posterUrl || "",
           backdropUrl: m.backdropUrl || "",
+          watchNowLink: m.watchNowLink || "",
           downloadLink: m.downloadLink || "",
           torrentLink: m.torrentLink || "",
           hidden: Boolean(m.hidden),
@@ -102,6 +104,7 @@ export default function AdminTitleEditPage({ params }: TitleEditProps) {
       };
 
       if (formData.type === "MOVIE") {
+        payload.watchNowLink = formData.watchNowLink.trim() || null;
         payload.downloadLink = formData.downloadLink.trim() || null;
         payload.torrentLink = formData.torrentLink.trim() || null;
       }
@@ -278,13 +281,40 @@ export default function AdminTitleEditPage({ params }: TitleEditProps) {
             {formData.type === "MOVIE" && (
               <div className="p-4 rounded-card border border-border bg-surface flex flex-col gap-3">
                 <div className="text-xs font-semibold text-text">
-                  Authorized Movie Distribution Links
+                  Movie Watch Now &amp; Distribution Links
                 </div>
                 <p className="text-[11px] text-muted leading-relaxed">
-                  Optional external HTTPS download URLs, .torrent URLs, or magnet links authorized
-                  by copyright holder, licensed distributor, public domain, or open licence. Clear a
-                  field to remove the link.
+                  Optional external Watch Now link (any valid HTTP or HTTPS URL) and authorized
+                  Download / Torrent links. Clear a field to remove the link.
                 </p>
+
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label
+                      htmlFor="edit-watch-now-link"
+                      className="block text-xs font-semibold text-text"
+                    >
+                      Watch Now Link
+                    </label>
+                    {formData.watchNowLink && (
+                      <button
+                        type="button"
+                        onClick={() => setFormData({ ...formData, watchNowLink: "" })}
+                        className="text-[11px] text-muted hover:text-text underline"
+                      >
+                        Clear
+                      </button>
+                    )}
+                  </div>
+                  <input
+                    id="edit-watch-now-link"
+                    type="url"
+                    value={formData.watchNowLink}
+                    onChange={(e) => setFormData({ ...formData, watchNowLink: e.target.value })}
+                    placeholder="Paste any movie watching link here."
+                    className="w-full px-3 py-2 rounded-ctl bg-surface-2 border border-border text-xs text-text focus:outline-none focus:border-accent"
+                  />
+                </div>
 
                 <div>
                   <div className="flex items-center justify-between mb-1">

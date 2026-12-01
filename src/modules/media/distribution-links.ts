@@ -229,45 +229,111 @@ export async function validateTorrentLink(
 
 export interface MovieDistributionValidationSuccess {
   isValid: true;
+  watchNowLink: string | null | undefined;
   downloadLink: string | null | undefined;
   torrentLink: string | null | undefined;
 }
 
 export interface MovieDistributionValidationError {
   isValid: false;
-  field: "downloadLink" | "torrentLink" | "type";
+  field: "watchNowLink" | "downloadLink" | "torrentLink" | "type";
   code: "INVALID_MEDIA_TYPE" | "VALIDATION_FAILED";
   message: string;
 }
 
 /**
- * Enforces movie-only ownership and validates both optional downloadLink and torrentLink.
+ * Validates an optional unrestricted Watch Now URL.
+ * Accepts any valid external HTTP or HTTPS URL from any domain without
+ * ProviderDomain allowlisting, preserving the complete submitted URL.
+ */
+export async function validateWatchNowLink(
+  input: string | null | undefined
+): Promise<LinkValidationResult> {
+  const normalized = normalizeOptionalLinkInput(input);
+  if (normalized === undefined || normalized === null) {
+    return { isValid: true, normalizedValue: normalized };
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(normalized);
+  } catch {
+    return {
+      isValid: false,
+      normalizedValue: null,
+      reason: "Watch Now Link must be a valid HTTP or HTTPS URL.",
+    };
+  }
+
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    return {
+      isValid: false,
+      normalizedValue: null,
+      reason: "Watch Now Link must use HTTP or HTTPS protocol.",
+    };
+  }
+
+  if (!parsed.hostname) {
+    return {
+      isValid: false,
+      normalizedValue: null,
+      reason: "Watch Now Link must include a valid host.",
+    };
+  }
+
+  return {
+    isValid: true,
+    normalizedValue: normalized,
+  };
+}
+
+/**
+ * Enforces movie-only ownership and validates optional watchNowLink, downloadLink,
+ * and torrentLink fields.
  */
 export async function validateMovieDistributionLinks(params: {
   type: string;
+  watchNowLink?: string | null;
   downloadLink?: string | null;
   torrentLink?: string | null;
 }): Promise<MovieDistributionValidationSuccess | MovieDistributionValidationError> {
+  const normWatchNow = normalizeOptionalLinkInput(params.watchNowLink);
   const normDownload = normalizeOptionalLinkInput(params.downloadLink);
   const normTorrent = normalizeOptionalLinkInput(params.torrentLink);
 
+  const hasNonEmptyWatchNow = typeof normWatchNow === "string" && normWatchNow.length > 0;
   const hasNonEmptyDownload = typeof normDownload === "string" && normDownload.length > 0;
   const hasNonEmptyTorrent = typeof normTorrent === "string" && normTorrent.length > 0;
 
   if (!isMovieType(params.type)) {
-    if (hasNonEmptyDownload || hasNonEmptyTorrent) {
+    if (hasNonEmptyWatchNow || hasNonEmptyDownload || hasNonEmptyTorrent) {
       return {
         isValid: false,
-        field: hasNonEmptyDownload ? "downloadLink" : "torrentLink",
+        field: hasNonEmptyWatchNow
+          ? "watchNowLink"
+          : hasNonEmptyDownload
+            ? "downloadLink"
+            : "torrentLink",
         code: "INVALID_MEDIA_TYPE",
-        message: "Download Link and Torrent Link can only be set on MOVIE records.",
+        message: "Watch Now Link, Download Link, and Torrent Link can only be set on MOVIE records.",
       };
     }
 
     return {
       isValid: true,
+      watchNowLink: normWatchNow === null ? null : undefined,
       downloadLink: normDownload === null ? null : undefined,
       torrentLink: normTorrent === null ? null : undefined,
+    };
+  }
+
+  const watchNowResult = await validateWatchNowLink(normWatchNow);
+  if (!watchNowResult.isValid) {
+    return {
+      isValid: false,
+      field: "watchNowLink",
+      code: "VALIDATION_FAILED",
+      message: watchNowResult.reason || "Invalid Watch Now Link.",
     };
   }
 
@@ -293,6 +359,7 @@ export async function validateMovieDistributionLinks(params: {
 
   return {
     isValid: true,
+    watchNowLink: watchNowResult.normalizedValue,
     downloadLink: downloadResult.normalizedValue,
     torrentLink: torrentResult.normalizedValue,
   };
@@ -317,6 +384,7 @@ export const AdminCreateMediaSchema = z.object({
   trailerUrl: optionalUrlField,
   hidden: z.boolean().optional().default(false),
   lockedFields: z.array(z.string()).optional().default([]),
+  watchNowLink: z.string().optional().nullable(),
   downloadLink: z.string().optional().nullable(),
   torrentLink: z.string().optional().nullable(),
 });
@@ -334,6 +402,7 @@ export const AdminUpdateMediaSchema = z.object({
   trailerUrl: optionalUrlField,
   hidden: z.boolean().optional(),
   lockedFields: z.array(z.string()).optional(),
+  watchNowLink: z.string().optional().nullable(),
   downloadLink: z.string().optional().nullable(),
   torrentLink: z.string().optional().nullable(),
 });

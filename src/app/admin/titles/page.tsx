@@ -59,6 +59,7 @@ export default function AdminTitlesPage() {
     rating: "",
     posterUrl: "",
     synopsis: "",
+    watchNowLink: "",
     downloadLink: "",
     torrentLink: "",
   });
@@ -163,6 +164,7 @@ export default function AdminTitlesPage() {
       };
 
       if (createForm.type === "MOVIE") {
+        payload.watchNowLink = createForm.watchNowLink.trim() || null;
         payload.downloadLink = createForm.downloadLink.trim() || null;
         payload.torrentLink = createForm.torrentLink.trim() || null;
       }
@@ -188,6 +190,7 @@ export default function AdminTitlesPage() {
         rating: "",
         posterUrl: "",
         synopsis: "",
+        watchNowLink: "",
         downloadLink: "",
         torrentLink: "",
       });
@@ -605,6 +608,7 @@ export default function AdminTitlesPage() {
                       setCreateForm((prev) => ({
                         ...prev,
                         type: nextType,
+                        watchNowLink: nextType === "MOVIE" ? prev.watchNowLink : "",
                         downloadLink: nextType === "MOVIE" ? prev.downloadLink : "",
                         torrentLink: nextType === "MOVIE" ? prev.torrentLink : "",
                       }));
@@ -761,7 +765,26 @@ export default function AdminTitlesPage() {
               {createForm.type === "MOVIE" && (
                 <div className="p-3 rounded-card border border-border bg-surface-2/60 flex flex-col gap-3">
                   <div className="text-[11px] font-semibold text-text uppercase tracking-wider">
-                    Authorized Distribution Links (Movies Only)
+                    Movie Watching &amp; Distribution Links (Movies Only)
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="create-watch-now-link"
+                      className="block text-xs font-semibold text-text mb-1"
+                    >
+                      Watch Now Link
+                    </label>
+                    <input
+                      id="create-watch-now-link"
+                      type="url"
+                      value={createForm.watchNowLink}
+                      onChange={(e) =>
+                        setCreateForm({ ...createForm, watchNowLink: e.target.value })
+                      }
+                      placeholder="Paste any movie watching link here."
+                      className="w-full px-3 py-2 rounded-ctl bg-surface border border-border text-xs text-text focus:outline-none focus:border-accent"
+                    />
                   </div>
 
                   <div>

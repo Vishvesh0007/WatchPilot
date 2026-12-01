@@ -681,6 +681,7 @@ export interface SeasonItem {
 
 export interface MediaDetail extends MediaListItem {
   trailerUrl: string | null;
+  watchNowLink: string | null;
   downloadLink: string | null;
   torrentLink: string | null;
   credits: CreditItem[];
@@ -710,6 +711,7 @@ export async function getMediaDetail(
   if (!base) return null;
 
   let trailerUrl: string | null = null;
+  let watchNowLink: string | null = null;
   let downloadLink: string | null = null;
   let torrentLink: string | null = null;
   let credits: CreditItem[] = [];
@@ -728,6 +730,7 @@ export async function getMediaDetail(
     if (dbItem) {
       hasDbRecord = true;
       trailerUrl = dbItem.trailerUrl ?? null;
+      watchNowLink = isMovieType(dbItem.type) ? (dbItem.watchNowLink ?? null) : null;
       downloadLink = isMovieType(dbItem.type) ? (dbItem.downloadLink ?? null) : null;
       torrentLink = isMovieType(dbItem.type) ? (dbItem.torrentLink ?? null) : null;
       credits = dbItem.credits.map((c) => ({
@@ -754,6 +757,7 @@ export async function getMediaDetail(
   const storedOffline = !hasDbRecord ? adminMediaStore.get(id) : undefined;
   if (storedOffline) {
     trailerUrl = storedOffline.trailerUrl ?? null;
+    watchNowLink = isMovieType(storedOffline.type) ? (storedOffline.watchNowLink ?? null) : null;
     downloadLink = isMovieType(storedOffline.type) ? (storedOffline.downloadLink ?? null) : null;
     torrentLink = isMovieType(storedOffline.type) ? (storedOffline.torrentLink ?? null) : null;
   } else if (!hasDbRecord && credits.length === 0) {
@@ -837,6 +841,7 @@ export async function getMediaDetail(
   const detail: MediaDetail = {
     ...base,
     trailerUrl,
+    watchNowLink,
     downloadLink,
     torrentLink,
     credits,

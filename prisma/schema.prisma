@@ -110,6 +110,7 @@ model Media {
   posterAssetId   String?
   backdropAssetId String?
   trailerUrl      String?
+  watchNowLink    String?
   downloadLink    String?
   torrentLink     String?
   externalIds     Json?

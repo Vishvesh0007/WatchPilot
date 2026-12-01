@@ -41,6 +41,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
       if (dbRecord) {
         media = {
           ...dbRecord,
+          watchNowLink: isMovieType(dbRecord.type) ? (dbRecord.watchNowLink ?? null) : null,
           downloadLink: isMovieType(dbRecord.type) ? (dbRecord.downloadLink ?? null) : null,
           torrentLink: isMovieType(dbRecord.type) ? (dbRecord.torrentLink ?? null) : null,
         };
@@ -54,6 +55,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
       if (fallback) {
         media = {
           ...fallback,
+          watchNowLink: isMovieType(fallback.type) ? fallback.watchNowLink : null,
           downloadLink: isMovieType(fallback.type) ? fallback.downloadLink : null,
           torrentLink: isMovieType(fallback.type) ? fallback.torrentLink : null,
         };
@@ -134,11 +136,13 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       );
     }
 
+    const hasWatchNowField = Object.prototype.hasOwnProperty.call(bodyObj, "watchNowLink");
     const hasDownloadField = Object.prototype.hasOwnProperty.call(bodyObj, "downloadLink");
     const hasTorrentField = Object.prototype.hasOwnProperty.call(bodyObj, "torrentLink");
 
     const linkValidation = await validateMovieDistributionLinks({
       type: existingRecord.type,
+      watchNowLink: hasWatchNowField ? data.watchNowLink : undefined,
       downloadLink: hasDownloadField ? data.downloadLink : undefined,
       torrentLink: hasTorrentField ? data.torrentLink : undefined,
     });
@@ -181,6 +185,9 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
     if (data.lockedFields !== undefined) updatedData.lockedFields = data.lockedFields;
     if (data.hidden !== undefined) updatedData.hidden = data.hidden;
 
+    if (hasWatchNowField && isMovieType(existingRecord.type)) {
+      updatedData.watchNowLink = linkValidation.watchNowLink ?? null;
+    }
     if (hasDownloadField && isMovieType(existingRecord.type)) {
       updatedData.downloadLink = linkValidation.downloadLink ?? null;
     }
@@ -204,6 +211,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       });
       updatedMedia = {
         ...dbUpdated,
+        watchNowLink: isMovieType(dbUpdated.type) ? (dbUpdated.watchNowLink ?? null) : null,
         downloadLink: isMovieType(dbUpdated.type) ? (dbUpdated.downloadLink ?? null) : null,
         torrentLink: isMovieType(dbUpdated.type) ? (dbUpdated.torrentLink ?? null) : null,
       };
@@ -217,6 +225,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       adminMediaStore.set(id, mergedOffline);
       updatedMedia = {
         ...mergedOffline,
+        watchNowLink: isMovieType(mergedOffline.type) ? mergedOffline.watchNowLink : null,
         downloadLink: isMovieType(mergedOffline.type) ? mergedOffline.downloadLink : null,
         torrentLink: isMovieType(mergedOffline.type) ? mergedOffline.torrentLink : null,
       };
