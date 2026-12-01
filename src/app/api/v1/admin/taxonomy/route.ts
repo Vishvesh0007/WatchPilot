@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireAdminRole } from "@/lib/admin-auth";
 import { formatApiError } from "@/lib/validation";
 import { logAuditAction } from "@/lib/audit";
+import { invalidateTaxonomyCache } from "@/lib/cache-invalidation";
 import { db } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
@@ -76,6 +77,7 @@ export async function POST(req: NextRequest) {
         targetId: item.id,
         meta: { name, slug },
       });
+      await invalidateTaxonomyCache();
       return NextResponse.json({ success: true, item }, { status: 201 });
     } else {
       const item = await db.mood.create({ data: { name, slug } });
@@ -86,6 +88,7 @@ export async function POST(req: NextRequest) {
         targetId: item.id,
         meta: { name, slug },
       });
+      await invalidateTaxonomyCache();
       return NextResponse.json({ success: true, item }, { status: 201 });
     }
   } catch {
@@ -131,6 +134,8 @@ export async function DELETE(req: NextRequest) {
     targetType: type === "genre" ? "Genre" : "Mood",
     targetId: id,
   });
+
+  await invalidateTaxonomyCache();
 
   return NextResponse.json({ success: true, message: `Removed ${type} '${id}'.` });
 }

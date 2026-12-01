@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedUser } from "@/lib/user-auth";
 import { removeFromWatchlist, isInWatchlist } from "@/modules/user/service";
 import { formatApiError } from "@/lib/validation";
+import { invalidateUserRecommendationCache } from "@/lib/cache-invalidation";
 
 export const dynamic = "force-dynamic";
 
@@ -30,5 +31,6 @@ export async function DELETE(
   }
 
   const removed = await removeFromWatchlist(user.id, mediaId);
+  if (removed) await invalidateUserRecommendationCache(user.id);
   return NextResponse.json({ success: removed });
 }

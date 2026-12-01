@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { formatApiError } from "@/lib/validation";
 import { validateWatchUrl } from "@/adapters/availability/validator";
 import { logAuditAction } from "@/lib/audit";
+import { invalidateMediaCache } from "@/lib/cache-invalidation";
 import { auth } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
@@ -121,6 +122,8 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       },
     });
 
+    await invalidateMediaCache(id);
+
     return NextResponse.json({
       success: true,
       availability: created,
@@ -166,6 +169,8 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
       targetId: availabilityId,
       meta: { mediaId: id },
     });
+
+    await invalidateMediaCache(id);
 
     return NextResponse.json({ success: true });
   } catch (error) {

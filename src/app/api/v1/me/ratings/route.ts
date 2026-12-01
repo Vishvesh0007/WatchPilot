@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedUser } from "@/lib/user-auth";
 import { getUserRatings, rateMedia, deleteRating, getUserRatingForMedia } from "@/modules/user/service";
 import { formatApiError } from "@/lib/validation";
+import { invalidateUserRecommendationCache } from "@/lib/cache-invalidation";
 import { z } from "zod";
 
 export const dynamic = "force-dynamic";
@@ -53,6 +54,7 @@ export async function POST(request: NextRequest) {
 
     const { mediaId, value } = parsed.data;
     const rating = await rateMedia(user.id, mediaId, value);
+    await invalidateUserRecommendationCache(user.id);
     return NextResponse.json({ success: true, rating }, { status: 200 });
   } catch (err: any) {
     return NextResponse.json(formatApiError("VALIDATION_FAILED", err.message || "Failed to submit rating."), { status: 400 });
@@ -72,5 +74,6 @@ export async function DELETE(request: NextRequest) {
   }
 
   const success = await deleteRating(user.id, mediaId);
+  if (success) await invalidateUserRecommendationCache(user.id);
   return NextResponse.json({ success });
 }

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireAdminRole } from "@/lib/admin-auth";
 import { formatApiError } from "@/lib/validation";
 import { logAuditAction } from "@/lib/audit";
+import { invalidateHomepageCache } from "@/lib/cache-invalidation";
 import { db } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
@@ -108,6 +109,8 @@ export async function PUT(req: NextRequest) {
     targetId: "HOMEPAGE_LAYOUT",
     meta: { sectionCount: sections.length },
   });
+
+  await invalidateHomepageCache();
 
   return NextResponse.json({
     success: true,

@@ -1,5 +1,7 @@
 import { env } from "@/lib/env";
 import { logger } from "@/lib/logger";
+import { cache } from "@/lib/cache";
+import { CACHE_TTLS } from "@/lib/cache-config";
 import {
   MetadataAdapter,
   NormalizedMedia,
@@ -25,6 +27,10 @@ export class TmdbAdapter implements MetadataAdapter {
       return [];
     }
 
+    const cacheKey = `ext:tmdb:trending:${type ?? "all"}:${page}`;
+    const cached = await cache.get<NormalizedMedia[]>(cacheKey);
+    if (cached) return cached;
+
     const endpoint = type === "TV_SERIES" ? "trending/tv/week" : "trending/movie/week";
     const url = `${this.baseUrl}/${endpoint}?page=${page}`;
 
@@ -33,11 +39,14 @@ export class TmdbAdapter implements MetadataAdapter {
       if (!res.ok) throw new Error(`TMDB responded with status ${res.status}`);
       const data = await res.json();
 
-      const results = (data.results || []).map((item: any) =>
+      const results = ((data.results || []).map((item: any) =>
         this.normalizeTmdbItem(item, type === "TV_SERIES" ? "TV_SERIES" : "MOVIE")
-      );
+      )).filter(Boolean) as NormalizedMedia[];
 
-      return results.filter(Boolean) as NormalizedMedia[];
+      if (results.length > 0) {
+        await cache.set(cacheKey, results, CACHE_TTLS.EXTERNAL_METADATA, true);
+      }
+      return results;
     } catch (err) {
       logger.error("Failed to fetch trending from TMDB", {}, err);
       return [];
@@ -47,6 +56,13 @@ export class TmdbAdapter implements MetadataAdapter {
   async search(query: string, type?: MediaType): Promise<NormalizedMedia[]> {
     if (!env.TMDB_API_READ_TOKEN) return [];
 
+    const normQuery = query.trim().toLowerCase();
+    if (!normQuery) return [];
+
+    const cacheKey = `ext:tmdb:search:${type ?? "all"}:${normQuery}`;
+    const cached = await cache.get<NormalizedMedia[]>(cacheKey);
+    if (cached) return cached;
+
     const endpoint = type === "TV_SERIES" ? "search/tv" : "search/movie";
     const url = `${this.baseUrl}/${endpoint}?query=${encodeURIComponent(query)}&page=1`;
 
@@ -55,11 +71,14 @@ export class TmdbAdapter implements MetadataAdapter {
       if (!res.ok) throw new Error(`TMDB responded with status ${res.status}`);
       const data = await res.json();
 
-      const results = (data.results || []).map((item: any) =>
+      const results = ((data.results || []).map((item: any) =>
         this.normalizeTmdbItem(item, type === "TV_SERIES" ? "TV_SERIES" : "MOVIE")
-      );
+      )).filter(Boolean) as NormalizedMedia[];
 
-      return results.filter(Boolean) as NormalizedMedia[];
+      if (results.length > 0) {
+        await cache.set(cacheKey, results, CACHE_TTLS.EXTERNAL_SEARCH, true);
+      }
+      return results;
     } catch (err) {
       logger.error("Failed to search TMDB", { query }, err);
       return [];
@@ -69,12 +88,20 @@ export class TmdbAdapter implements MetadataAdapter {
   async fetchById(externalId: string): Promise<NormalizedMedia | null> {
     if (!env.TMDB_API_READ_TOKEN) return null;
 
+    const cacheKey = `ext:tmdb:item:${externalId}`;
+    const cached = await cache.get<NormalizedMedia>(cacheKey);
+    if (cached) return cached;
+
     const url = `${this.baseUrl}/movie/${externalId}?append_to_response=credits,watch/providers`;
     try {
       const res = await fetch(url, { headers: this.headers });
       if (!res.ok) return null;
       const data = await res.json();
-      return this.normalizeTmdbItem(data, "MOVIE");
+      const normalized = this.normalizeTmdbItem(data, "MOVIE");
+      if (normalized) {
+        await cache.set(cacheKey, normalized, CACHE_TTLS.EXTERNAL_METADATA, true);
+      }
+      return normalized;
     } catch (err) {
       logger.error("Failed to fetch movie by ID from TMDB", { externalId }, err);
       return null;

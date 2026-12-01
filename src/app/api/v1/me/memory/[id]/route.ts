@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedUser } from "@/lib/user-auth";
 import { deleteMemory } from "@/modules/user/service";
 import { formatApiError } from "@/lib/validation";
+import { invalidateUserRecommendationCache } from "@/lib/cache-invalidation";
 
 export const dynamic = "force-dynamic";
 
@@ -20,5 +21,6 @@ export async function DELETE(
     return NextResponse.json(formatApiError("NOT_FOUND", "Memory item not found or not owned by user."), { status: 404 });
   }
 
+  await invalidateUserRecommendationCache(user.id);
   return NextResponse.json({ success: true });
 }

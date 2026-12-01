@@ -1,5 +1,6 @@
 import { db } from "@/lib/db";
 import { cache } from "@/lib/cache";
+import { CACHE_TTLS, stableKeyParams } from "@/lib/cache-config";
 import { MediaType } from "@/adapters/metadata/interface";
 import { fixtureAdapter } from "@/adapters/metadata/fixtures";
 import { groupAvailability } from "@/adapters/availability/grouping";
@@ -91,9 +92,11 @@ export async function getMediaList(params: MediaFilterParams = {}): Promise<Medi
   const limit = Math.min(50, Math.max(1, params.limit || 24));
   const skip = (page - 1) * limit;
 
-  const cacheKey = `media:list:${JSON.stringify(params)}:${page}:${limit}`;
-  const cached = await cache.get<MediaListResult>(cacheKey);
-  if (cached) return cached;
+  const cacheKey = `media:list:${stableKeyParams({ ...params, page, limit })}`;
+  if (params.sort !== "random") {
+    const cached = await cache.get<MediaListResult>(cacheKey);
+    if (cached) return cached;
+  }
 
   const where: any = { hidden: false };
 
@@ -189,7 +192,10 @@ export async function getMediaList(params: MediaFilterParams = {}): Promise<Medi
       },
     };
 
-    await cache.set(cacheKey, result, 300);
+    const listTtl = params.sort === "trending" ? CACHE_TTLS.TRENDING : CACHE_TTLS.CATALOG;
+    if (params.sort !== "random") {
+      await cache.set(cacheKey, result, listTtl, true);
+    }
     return result;
   } catch {
     // Graceful offline fallback to fixtures
@@ -292,7 +298,7 @@ export async function searchMedia(
   const q = query.trim();
   if (!q) return getMediaList(params);
 
-  const cacheKey = `search:${q}:${JSON.stringify(params)}`;
+  const cacheKey = `search:${q.toLowerCase()}:${stableKeyParams(params as Record<string, unknown>)}`;
   const cached = await cache.get<SearchResult>(cacheKey);
   if (cached) return cached;
 
@@ -359,7 +365,7 @@ export async function searchMedia(
       },
     };
 
-    await cache.set(cacheKey, result, 180);
+    await cache.set(cacheKey, result, CACHE_TTLS.SEARCH, true);
     return result;
   } catch {
     const results = await fixtureAdapter.search(q, params.type);
@@ -435,7 +441,7 @@ export async function getSearchSuggestions(query: string) {
     }));
 
     const result = { suggestions };
-    await cache.set(cacheKey, result, 300);
+    await cache.set(cacheKey, result, CACHE_TTLS.SUGGEST, true);
     return result;
   } catch {
     const all = fixtureAdapter.loadAll();
@@ -482,7 +488,7 @@ export async function getTaxonomies(): Promise<TaxonomiesResult> {
       languages: languages.map((l) => ({ code: l.code, count: l._count.mediaId })),
     };
 
-    await cache.set(cacheKey, result, 600);
+    await cache.set(cacheKey, result, CACHE_TTLS.TAXONOMY, true);
     return result;
   } catch {
     const all = fixtureAdapter.loadAll();
@@ -525,6 +531,10 @@ export async function getSurpriseTitle(params: MediaFilterParams = {}) {
 }
 
 export async function getCatalogCounts() {
+  const cacheKey = "media:counts";
+  const cached = await cache.get<{ total: number; addedThisWeek: number }>(cacheKey);
+  if (cached) return cached;
+
   try {
     const now = new Date();
     const oneWeekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
@@ -534,7 +544,9 @@ export async function getCatalogCounts() {
       db.media.count({ where: { hidden: false, createdAt: { gte: oneWeekAgo } } }),
     ]);
 
-    return { total: Math.max(total, 9), addedThisWeek: Math.max(addedThisWeek, 3) };
+    const counts = { total: Math.max(total, 9), addedThisWeek: Math.max(addedThisWeek, 3) };
+    await cache.set(cacheKey, counts, CACHE_TTLS.HOMEPAGE, true);
+    return counts;
   } catch {
     return { total: 9, addedThisWeek: 3 };
   }
@@ -583,7 +595,7 @@ export async function getMediaById(id: string): Promise<MediaListItem | null> {
           currency: av.currency,
         })),
       };
-      await cache.set(cacheKey, item, 600);
+      await cache.set(cacheKey, item, CACHE_TTLS.DETAILS, true);
       return item;
     }
   } catch {
@@ -858,7 +870,7 @@ export async function getMediaDetail(
     },
   };
 
-  await cache.set(cacheKey, detail, 300);
+  await cache.set(cacheKey, detail, CACHE_TTLS.DETAILS, true);
   return detail;
 }
 
@@ -942,7 +954,7 @@ export async function getHeroFeaturedMedia(limit = 5): Promise<MediaListItem[]> 
         }));
 
         if (pushUnique(featuredItems)) {
-          await cache.set(cacheKey, picked, 300);
+          await cache.set(cacheKey, picked, CACHE_TTLS.HOMEPAGE, true);
           return picked;
         }
       }
@@ -967,7 +979,7 @@ export async function getHeroFeaturedMedia(limit = 5): Promise<MediaListItem[]> 
     }
   }
 
-  await cache.set(cacheKey, picked, 300);
+  await cache.set(cacheKey, picked, CACHE_TTLS.HOMEPAGE, true);
   return picked;
 }
 

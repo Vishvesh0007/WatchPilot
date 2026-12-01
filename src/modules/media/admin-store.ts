@@ -39,15 +39,12 @@ export interface OfflineAdminMediaRecord {
  * Shared in-memory store for offline development and unit testing when PostgreSQL
  * is unreachable. Live PostgreSQL reads/writes always take priority when available.
  */
+import { invalidateMediaCache as invalidateMediaCacheAll } from "@/lib/cache-invalidation";
+
 export const adminMediaStore = new Map<string, OfflineAdminMediaRecord>();
 
-const COMMON_CACHE_REGIONS = ["IN", "US", "GB", "JP", "CA", "AU", "DE", "FR", "ALL"];
-
 export async function invalidateMediaCache(mediaId: string): Promise<void> {
-  await cache.del(`media:item:${mediaId}`);
-  await Promise.all(
-    COMMON_CACHE_REGIONS.map((region) => cache.del(`media:detail:${mediaId}:${region}`))
-  );
+  await invalidateMediaCacheAll(mediaId);
 }
 
 /**

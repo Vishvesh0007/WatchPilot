@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedUser } from "@/lib/user-auth";
 import { getUserMemories, clearUserMemories } from "@/modules/user/service";
 import { formatApiError } from "@/lib/validation";
+import { invalidateUserRecommendationCache } from "@/lib/cache-invalidation";
 
 export const dynamic = "force-dynamic";
 
@@ -22,5 +23,6 @@ export async function DELETE(request: NextRequest) {
   }
 
   const deletedCount = await clearUserMemories(user.id);
+  await invalidateUserRecommendationCache(user.id);
   return NextResponse.json({ success: true, deletedCount });
 }

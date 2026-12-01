@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireAdminRole } from "@/lib/admin-auth";
 import { formatApiError } from "@/lib/validation";
 import { logAuditAction } from "@/lib/audit";
+import { invalidateMediaCache } from "@/lib/cache-invalidation";
 import { db } from "@/lib/db";
 import { getMediaById } from "@/modules/media/service";
 
@@ -87,6 +88,11 @@ export async function POST(req: NextRequest, { params }: RouteParams) {
         reason: "Duplicate title consolidated into canonical record",
       },
     });
+
+    await Promise.all([
+      invalidateMediaCache(sourceId),
+      invalidateMediaCache(targetMediaId),
+    ]);
 
     return NextResponse.json({
       success: true,

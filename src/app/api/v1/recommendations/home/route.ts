@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import { cache } from "@/lib/cache";
+import { CACHE_TTLS } from "@/lib/cache-config";
 import { getUserId } from "@/lib/user-auth";
 import { getMediaList } from "@/modules/media/service";
 
@@ -29,17 +31,32 @@ export async function GET(req: NextRequest) {
   // 3. Personalized rail (from user memory / ratings if authenticated)
   let personalizedGenre: string | undefined;
   if (userId) {
-    const memory = await db.memoryItem.findFirst({
-      where: {
-        userId,
-        key: "preferred_genres",
-        OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
-      },
-      orderBy: { confidence: "desc" },
-    });
+    const prefCacheKey = `user:rec:pref:${userId}`;
+    const cachedPref = await cache.get<{ genre: string | null }>(prefCacheKey);
+    if (cachedPref !== null) {
+      personalizedGenre = cachedPref.genre ?? undefined;
+    } else {
+      try {
+        const memory = await db.memoryItem.findFirst({
+          where: {
+            userId,
+            key: "preferred_genres",
+            OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+          },
+          orderBy: { confidence: "desc" },
+        });
 
-    if (memory && Array.isArray(memory.value) && memory.value.length > 0) {
-      personalizedGenre = memory.value[0] as string;
+        if (memory && Array.isArray(memory.value) && memory.value.length > 0) {
+          personalizedGenre = memory.value[0] as string;
+        }
+        await cache.set(
+          prefCacheKey,
+          { genre: personalizedGenre ?? null },
+          CACHE_TTLS.RECOMMENDATIONS
+        );
+      } catch {
+        // Ignore DB unavailability for personalization
+      }
     }
   }
 

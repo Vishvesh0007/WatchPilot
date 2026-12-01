@@ -1,5 +1,7 @@
 import { env } from "@/lib/env";
 import { logger } from "@/lib/logger";
+import { cache } from "@/lib/cache";
+import { CACHE_TTLS } from "@/lib/cache-config";
 import {
   MetadataAdapter,
   NormalizedMedia,
@@ -12,6 +14,10 @@ export class JikanAdapter implements MetadataAdapter {
   private baseUrl = env.JIKAN_BASE_URL || "https://api.jikan.moe/v4";
 
   async fetchTrending(type?: MediaType, page: number = 1): Promise<NormalizedMedia[]> {
+    const cacheKey = `ext:jikan:trending:${type ?? "all"}:${page}`;
+    const cached = await cache.get<NormalizedMedia[]>(cacheKey);
+    if (cached) return cached;
+
     const url = `${this.baseUrl}/top/anime?page=${page}&limit=25`;
 
     try {
@@ -19,8 +25,14 @@ export class JikanAdapter implements MetadataAdapter {
       if (!res.ok) throw new Error(`Jikan responded with status ${res.status}`);
       const data = await res.json();
 
-      const results = (data.data || []).map((item: any) => this.normalizeJikanItem(item));
-      return results.filter(Boolean) as NormalizedMedia[];
+      const results = ((data.data || []).map((item: any) =>
+        this.normalizeJikanItem(item)
+      )).filter(Boolean) as NormalizedMedia[];
+
+      if (results.length > 0) {
+        await cache.set(cacheKey, results, CACHE_TTLS.EXTERNAL_METADATA, true);
+      }
+      return results;
     } catch (err) {
       logger.error("Failed to fetch trending from Jikan", {}, err);
       return [];
@@ -28,6 +40,13 @@ export class JikanAdapter implements MetadataAdapter {
   }
 
   async search(query: string): Promise<NormalizedMedia[]> {
+    const normQuery = query.trim().toLowerCase();
+    if (!normQuery) return [];
+
+    const cacheKey = `ext:jikan:search:${normQuery}`;
+    const cached = await cache.get<NormalizedMedia[]>(cacheKey);
+    if (cached) return cached;
+
     const url = `${this.baseUrl}/anime?q=${encodeURIComponent(query)}&limit=15`;
 
     try {
@@ -35,8 +54,14 @@ export class JikanAdapter implements MetadataAdapter {
       if (!res.ok) throw new Error(`Jikan responded with status ${res.status}`);
       const data = await res.json();
 
-      const results = (data.data || []).map((item: any) => this.normalizeJikanItem(item));
-      return results.filter(Boolean) as NormalizedMedia[];
+      const results = ((data.data || []).map((item: any) =>
+        this.normalizeJikanItem(item)
+      )).filter(Boolean) as NormalizedMedia[];
+
+      if (results.length > 0) {
+        await cache.set(cacheKey, results, CACHE_TTLS.EXTERNAL_SEARCH, true);
+      }
+      return results;
     } catch (err) {
       logger.error("Failed to search Jikan", { query }, err);
       return [];
@@ -44,13 +69,21 @@ export class JikanAdapter implements MetadataAdapter {
   }
 
   async fetchById(externalId: string): Promise<NormalizedMedia | null> {
+    const cacheKey = `ext:jikan:item:${externalId}`;
+    const cached = await cache.get<NormalizedMedia>(cacheKey);
+    if (cached) return cached;
+
     const url = `${this.baseUrl}/anime/${externalId}/full`;
 
     try {
       const res = await fetch(url);
       if (!res.ok) return null;
       const data = await res.json();
-      return this.normalizeJikanItem(data.data);
+      const normalized = this.normalizeJikanItem(data.data);
+      if (normalized) {
+        await cache.set(cacheKey, normalized, CACHE_TTLS.EXTERNAL_METADATA, true);
+      }
+      return normalized;
     } catch (err) {
       logger.error("Failed to fetch anime by ID from Jikan", { externalId }, err);
       return null;

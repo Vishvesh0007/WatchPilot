@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedUser } from "@/lib/user-auth";
 import { getWatchlist, addToWatchlist } from "@/modules/user/service";
 import { formatApiError } from "@/lib/validation";
+import { invalidateUserRecommendationCache } from "@/lib/cache-invalidation";
 
 export const dynamic = "force-dynamic";
 
@@ -29,6 +30,7 @@ export async function POST(request: NextRequest) {
     }
 
     const item = await addToWatchlist(user.id, mediaId);
+    await invalidateUserRecommendationCache(user.id);
     return NextResponse.json({ success: true, item }, { status: 201 });
   } catch (err: any) {
     return NextResponse.json(formatApiError("INTERNAL_ERROR", err.message || "Failed to add to watchlist."), { status: 500 });
