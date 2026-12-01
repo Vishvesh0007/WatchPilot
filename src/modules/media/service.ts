@@ -54,6 +54,7 @@ export interface MediaListItem {
   popularity: number;
   posterUrl: string | null;
   backdropUrl: string | null;
+  watchNowLink?: string | null;
   genres: string[];
   moods: string[];
   languages: string[];
@@ -164,6 +165,7 @@ export async function getMediaList(params: MediaFilterParams = {}): Promise<Medi
       popularity: m.popularity,
       posterUrl: m.posterUrl,
       backdropUrl: m.backdropUrl,
+      watchNowLink: isMovieType(m.type) ? (m.watchNowLink ?? null) : null,
       genres: m.genres.map((g) => g.genre.name),
       moods: m.moods.map((md) => md.mood.name),
       languages: m.languages.map((l) => l.code),
@@ -333,6 +335,7 @@ export async function searchMedia(
       popularity: m.popularity,
       posterUrl: m.posterUrl,
       backdropUrl: m.backdropUrl,
+      watchNowLink: isMovieType(m.type) ? (m.watchNowLink ?? null) : null,
       genres: m.genres.map((g) => g.genre.name),
       moods: m.moods.map((md) => md.mood.name),
       languages: m.languages.map((l) => l.code),
@@ -857,5 +860,114 @@ export async function getMediaDetail(
 
   await cache.set(cacheKey, detail, 300);
   return detail;
+}
+
+/**
+ * Selects featured hero titles for the homepage banner.
+ * Checks visible HERO_SPOTLIGHT home sections first, then falls back to
+ * trending and recently added catalog titles, prioritizing items with backdrops.
+ */
+export async function getHeroFeaturedMedia(limit = 5): Promise<MediaListItem[]> {
+  const safeLimit = Math.max(1, Math.min(limit, 10));
+  const cacheKey = `media:hero:${safeLimit}`;
+  const cached = await cache.get<MediaListItem[]>(cacheKey);
+  if (cached) return cached;
+
+  const picked: MediaListItem[] = [];
+  const seen = new Set<string>();
+
+  const pushUnique = (items: MediaListItem[]) => {
+    for (const item of items) {
+      if (seen.has(item.id)) continue;
+      seen.add(item.id);
+      picked.push(item);
+      if (picked.length >= safeLimit) return true;
+    }
+    return false;
+  };
+
+  try {
+    const heroSection = await db.homeSection.findFirst({
+      where: { type: "HERO_SPOTLIGHT", visible: true },
+      orderBy: { position: "asc" },
+    });
+
+    if (heroSection && Array.isArray(heroSection.mediaIds) && heroSection.mediaIds.length > 0) {
+      const featuredIds = heroSection.mediaIds.filter(
+        (val): val is string => typeof val === "string" && val.length > 0
+      );
+
+      if (featuredIds.length > 0) {
+        const records = await db.media.findMany({
+          where: { id: { in: featuredIds }, hidden: false },
+          include: {
+            genres: { include: { genre: true } },
+            moods: { include: { mood: true } },
+            languages: true,
+            availability: { include: { provider: true } },
+          },
+        });
+
+        const byId = new Map(records.map((m) => [m.id, m]));
+        const ordered = featuredIds
+          .map((id) => byId.get(id))
+          .filter((m): m is NonNullable<typeof m> => Boolean(m));
+
+        const featuredItems: MediaListItem[] = ordered.map((m) => ({
+          id: m.id,
+          type: m.type,
+          title: m.title,
+          originalTitle: m.originalTitle,
+          synopsis: m.synopsis,
+          releaseDate: m.releaseDate,
+          runtimeMinutes: m.runtimeMinutes,
+          originCountry: m.originCountry,
+          rating: m.rating,
+          ratingCount: m.ratingCount,
+          popularity: m.popularity,
+          posterUrl: m.posterUrl,
+          backdropUrl: m.backdropUrl,
+          watchNowLink: isMovieType(m.type) ? (m.watchNowLink ?? null) : null,
+          genres: m.genres.map((g) => g.genre.name),
+          moods: m.moods.map((md) => md.mood.name),
+          languages: m.languages.map((l) => l.code),
+          availability: m.availability.map((av) => ({
+            provider: av.provider.name,
+            type: av.type,
+            region: av.region,
+            url: av.url,
+            price: av.price ? Number(av.price) : null,
+            currency: av.currency,
+          })),
+        }));
+
+        if (pushUnique(featuredItems)) {
+          await cache.set(cacheKey, picked, 300);
+          return picked;
+        }
+      }
+    }
+  } catch {
+    // Graceful fallback when homeSection table is unavailable or offline
+  }
+
+  const [trendingRes, recentRes] = await Promise.all([
+    getMediaList({ sort: "trending", limit: 24 }),
+    getMediaList({ sort: "recent", limit: 12 }),
+  ]);
+
+  const combined = [...trendingRes.items, ...recentRes.items];
+  const withBackdrop = combined.filter((item) => Boolean(item.backdropUrl?.trim()));
+  const withPoster = combined.filter((item) => !item.backdropUrl?.trim() && Boolean(item.posterUrl?.trim()));
+  const rest = combined.filter((item) => !item.backdropUrl?.trim() && !item.posterUrl?.trim());
+
+  if (!pushUnique(withBackdrop)) {
+    if (!pushUnique(withPoster)) {
+      pushUnique(rest);
+    }
+  }
+
+  await cache.set(cacheKey, picked, 300);
+  return picked;
 }
 

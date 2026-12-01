@@ -8,6 +8,8 @@ interface WatchlistButtonProps {
   mediaId: string;
   initialInWatchlist?: boolean;
   variant?: "hero" | "card" | "icon" | "compact";
+  appearance?: "default" | "translucent";
+  addLabel?: string;
   className?: string;
   onToggle?: (inWatchlist: boolean) => void;
 }
@@ -16,6 +18,8 @@ export function WatchlistButton({
   mediaId,
   initialInWatchlist = false,
   variant = "hero",
+  appearance = "default",
+  addLabel = "Add to Watchlist",
   className,
   onToggle,
 }: WatchlistButtonProps) {
@@ -140,6 +144,8 @@ export function WatchlistButton({
   }
 
   // Hero variant
+  const isTranslucent = appearance === "translucent";
+
   return (
     <button
       type="button"
@@ -147,26 +153,30 @@ export function WatchlistButton({
       disabled={loading}
       className={cn(
         "px-4 py-2.5 rounded-ctl border text-xs sm:text-sm font-medium inline-flex items-center gap-2 transition-all shadow-sm",
-        inWatchlist
-          ? "bg-accent/15 border-accent text-accent font-semibold shadow-inner"
-          : "bg-surface border-border text-text hover:bg-surface-2",
+        isTranslucent
+          ? inWatchlist
+            ? "bg-accent/25 border-accent text-white font-semibold backdrop-blur-md hover:bg-accent/35"
+            : "bg-white/10 border-white/25 text-white backdrop-blur-md hover:bg-white/20"
+          : inWatchlist
+            ? "bg-accent/15 border-accent text-accent font-semibold shadow-inner"
+            : "bg-surface border-border text-text hover:bg-surface-2",
         className
       )}
     >
       {loading ? (
         <>
-          <Loader2 className="w-4 h-4 animate-spin text-accent" />
-          <span>{inWatchlist ? "In Watchlist" : "Saving..."}</span>
+          <Loader2 className={cn("w-4 h-4 animate-spin", isTranslucent ? "text-white" : "text-accent")} />
+          <span>{inWatchlist ? (isTranslucent ? "In My List" : "In Watchlist") : "Saving..."}</span>
         </>
       ) : inWatchlist ? (
         <>
-          <Check className="w-4 h-4 text-accent" />
-          <span>In Watchlist</span>
+          <Check className={cn("w-4 h-4", isTranslucent ? "text-accent" : "text-accent")} />
+          <span>{isTranslucent ? "In My List" : "In Watchlist"}</span>
         </>
       ) : (
         <>
-          <Bookmark className="w-4 h-4 text-muted" />
-          <span>Add to Watchlist</span>
+          <Bookmark className={cn("w-4 h-4", isTranslucent ? "text-white/80" : "text-muted")} />
+          <span>{addLabel}</span>
         </>
       )}
     </button>
