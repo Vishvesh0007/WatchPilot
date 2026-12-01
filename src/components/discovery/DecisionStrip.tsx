@@ -204,7 +204,9 @@ export function DecisionStrip({
         (item) => !seenIds.has(item.media.id)
       ) ?? data.items?.[0];
 
-      if (!fresh) return null;
+      if (!fresh) {
+        return rulesBasedPick();
+      }
 
       return {
         media: fresh.media,
@@ -230,7 +232,7 @@ export function DecisionStrip({
 
     let pick: Pick | null = null;
 
-    if (mode === "freetext" && freeText.trim() && aiEnabled) {
+    if (mode === "freetext" && freeText.trim()) {
       pick = await aiFindPick(freeText.trim());
     } else {
       pick = rulesBasedPick();

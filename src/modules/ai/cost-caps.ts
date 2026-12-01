@@ -20,16 +20,20 @@ export async function checkRateLimit(
   const windowStart = new Date(Date.now() - 60 * 60 * 1000); // 1 hour ago
   const resetAt = new Date(windowStart.getTime() + 60 * 60 * 1000);
 
-  const count = await prisma.recommendationEvent.count({
-    where: {
-      action: "ai_query",
-      createdAt: { gte: windowStart },
-      ...(userId ? { userId } : { sessionId }),
-    },
-  });
+  try {
+    const count = await prisma.recommendationEvent.count({
+      where: {
+        action: "ai_query",
+        createdAt: { gte: windowStart },
+        ...(userId ? { userId } : { sessionId }),
+      },
+    });
 
-  const remaining = Math.max(0, MAX_QUERIES_PER_HOUR - count);
-  return { allowed: remaining > 0, remaining, resetAt };
+    const remaining = Math.max(0, MAX_QUERIES_PER_HOUR - count);
+    return { allowed: remaining > 0, remaining, resetAt };
+  } catch {
+    return { allowed: true, remaining: MAX_QUERIES_PER_HOUR, resetAt };
+  }
 }
 
 /**

@@ -150,7 +150,11 @@ export async function POST(req: NextRequest) {
     mood: augmentedIntent.moods[0],
     limit: 50,
   });
-  const candidatePool = candidateResult.items;
+  let candidatePool = candidateResult.items;
+  if (candidatePool.length === 0 && (augmentedIntent.genres[0] || augmentedIntent.moods[0])) {
+    const fallbackResult = await getMediaList({ limit: 50 });
+    candidatePool = fallbackResult.items;
+  }
 
   // 10. Rank candidates (hard filters + scoring)
   const ranked = rankCandidates(candidatePool, augmentedIntent, limit);
@@ -193,18 +197,22 @@ export async function POST(req: NextRequest) {
   );
 
   // 14. Record ai_query event for rate limiting + analytics
-  await prisma.recommendationEvent.createMany({
-    data: verified.slice(0, 5).map((r) => ({
-      userId: userId ?? undefined,
-      sessionId,
-      mediaId: r.media.id,
-      action: "ai_query",
-      intent: JSON.parse(JSON.stringify(augmentedIntent)),
-      fitScore: r.fitScore,
-    })),
+  try {
+    await prisma.recommendationEvent.createMany({
+      data: verified.slice(0, 5).map((r) => ({
+        userId: userId ?? undefined,
+        sessionId,
+        mediaId: r.media.id,
+        action: "ai_query",
+        intent: JSON.parse(JSON.stringify(augmentedIntent)),
+        fitScore: r.fitScore,
+      })),
 
-    skipDuplicates: true,
-  });
+      skipDuplicates: true,
+    });
+  } catch {
+    // Non-fatal: analytics/rate-limit write failure should not block recommendations
+  }
 
   // 15. Return response
   return NextResponse.json(
