@@ -145,7 +145,7 @@ export function SearchCommand({
               ? `search-suggestion-${suggestions[selectedIndex].id}`
               : undefined
           }
-          className="w-full h-10 pl-9 pr-14 rounded-field bg-surface-2 border border-border text-text placeholder:text-faint text-sm focus:outline-none focus:border-accent transition-colors"
+          className="w-full h-11 sm:h-12 pl-10 pr-14 rounded-field bg-surface-2 border border-border text-text placeholder:text-faint text-sm focus:outline-none focus:border-accent transition-colors"
         />
 
         <div className="absolute right-2.5 flex items-center gap-1">
@@ -158,6 +158,7 @@ export function SearchCommand({
                 setQuery("");
                 setSuggestions([]);
                 setIsOpen(false);
+                inputRef.current?.focus();
               }}
               className="p-1 text-muted hover:text-text rounded"
             >

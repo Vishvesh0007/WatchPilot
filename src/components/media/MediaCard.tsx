@@ -51,57 +51,63 @@ export function MediaCard({ media, density = "comfortable", fitScore }: MediaCar
     >
       {/* Poster Media Box */}
       <div className="relative aspect-[2/3] w-full rounded-poster overflow-hidden bg-surface-2">
-        {media.posterUrl && !imgError ? (
-          <Image
-            src={media.posterUrl}
-            alt={`${media.title} poster`}
-            fill
-            sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 20vw"
-            className="object-cover transition-transform duration-300 group-hover:scale-105"
-            loading="lazy"
-            onError={() => setImgError(true)}
-          />
-        ) : (
-          <div className="w-full h-full flex flex-col justify-end p-2.5 bg-gradient-to-t from-surface-3 via-surface-2 to-surface border border-border">
-            <span className="text-[11px] font-semibold text-text line-clamp-2 leading-tight">
-              {media.title}
+        <Link
+          href={`/title/${media.id}`}
+          aria-label={`View details for ${media.title}`}
+          className="block w-full h-full cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset"
+        >
+          {media.posterUrl && !imgError ? (
+            <Image
+              src={media.posterUrl}
+              alt={`${media.title} poster`}
+              fill
+              sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 20vw"
+              className="object-cover transition-all duration-300 group-hover:scale-105 group-hover:brightness-105"
+              loading="lazy"
+              onError={() => setImgError(true)}
+            />
+          ) : (
+            <div className="w-full h-full flex flex-col justify-end p-2.5 bg-gradient-to-t from-surface-3 via-surface-2 to-surface border border-border">
+              <span className="text-[11px] font-semibold text-text line-clamp-2 leading-tight">
+                {media.title}
+              </span>
+            </div>
+          )}
+
+          {/* Top Badges (max 2) */}
+          <div className="absolute top-2 left-2 flex gap-1 z-10 pointer-events-none">
+            <span className="px-1.5 py-0.5 text-[10px] font-bold uppercase rounded bg-bg/85 backdrop-blur-sm text-text border border-border">
+              {media.type.includes("ANIME") ? "ANIME" : "HD"}
             </span>
           </div>
-        )}
 
-        {/* Top Badges (max 2) */}
-        <div className="absolute top-2 left-2 flex gap-1 z-10">
-          <span className="px-1.5 py-0.5 text-[10px] font-bold uppercase rounded bg-bg/85 backdrop-blur-sm text-text border border-border">
-            {media.type.includes("ANIME") ? "ANIME" : "HD"}
-          </span>
-        </div>
+          {media.rating && (
+            <div className="absolute top-2 right-2 flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-bold rounded bg-bg/85 backdrop-blur-sm text-accent border border-border z-10 tabular-nums pointer-events-none">
+              <Star className="w-2.5 h-2.5 fill-accent" />
+              <span>{media.rating.toFixed(1)}</span>
+            </div>
+          )}
 
-        {media.rating && (
-          <div className="absolute top-2 right-2 flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-bold rounded bg-bg/85 backdrop-blur-sm text-accent border border-border z-10 tabular-nums">
-            <Star className="w-2.5 h-2.5 fill-accent" />
-            <span>{media.rating.toFixed(1)}</span>
-          </div>
-        )}
+          {/* Bottom Badges */}
+          {media.languages.length > 0 && (
+            <div className="absolute bottom-2 left-2 z-10 pointer-events-none">
+              <span className="px-1.5 py-0.5 text-[10px] font-medium uppercase rounded bg-bg/85 backdrop-blur-sm text-muted border border-border">
+                {media.languages[0]}
+              </span>
+            </div>
+          )}
 
-        {/* Bottom Badges */}
-        {media.languages.length > 0 && (
-          <div className="absolute bottom-2 left-2 z-10">
-            <span className="px-1.5 py-0.5 text-[10px] font-medium uppercase rounded bg-bg/85 backdrop-blur-sm text-muted border border-border">
-              {media.languages[0]}
-            </span>
-          </div>
-        )}
+          {fitScore && (
+            <div
+              className="absolute bottom-2 right-2 px-1.5 py-0.5 text-[10px] font-bold rounded bg-accent text-accent-ink shadow-sm z-10 tabular-nums pointer-events-none"
+              title={`${Math.round(fitScore * 100)}% Match`}
+            >
+              {Math.round(fitScore * 100)}%
+            </div>
+          )}
+        </Link>
 
-        {fitScore && (
-          <div
-            className="absolute bottom-2 right-2 px-1.5 py-0.5 text-[10px] font-bold rounded bg-accent text-accent-ink shadow-sm z-10 tabular-nums"
-            title={`${Math.round(fitScore * 100)}% Match`}
-          >
-            {Math.round(fitScore * 100)}%
-          </div>
-        )}
-
-        {/* Watchlist Quick Button */}
+        {/* Watchlist Quick Button (sibling, outside Link to avoid nested interactive elements) */}
         <div className="absolute top-2 right-2 z-20">
           <WatchlistButton mediaId={media.id} variant="icon" />
         </div>
