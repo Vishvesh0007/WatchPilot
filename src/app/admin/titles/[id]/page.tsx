@@ -44,7 +44,7 @@ export default function AdminTitleEditPage({ params }: TitleEditProps) {
   useEffect(() => {
     async function loadTitle() {
       try {
-        const res = await fetch(`/api/v1/admin/media/${id}`);
+        const res = await fetch(`/api/v1/admin/media/${id}`, { cache: "no-store" });
         if (!res.ok) throw new Error("Failed to load title details");
         const data = await res.json();
         const m = data.media;
@@ -115,9 +115,28 @@ export default function AdminTitleEditPage({ params }: TitleEditProps) {
         body: JSON.stringify(payload),
       });
 
+      const resData = await res.json();
       if (!res.ok) {
-        const data = await res.json();
-        throw new Error(data.error?.message || data.message || "Failed to save title");
+        throw new Error(resData.error?.message || resData.message || "Failed to save title");
+      }
+
+      if (resData.media) {
+        const m = resData.media;
+        setFormData((prev) => ({
+          ...prev,
+          title: m.title ?? prev.title,
+          originalTitle: m.originalTitle ?? "",
+          synopsis: m.synopsis ?? "",
+          runtimeMinutes: m.runtimeMinutes ?? 0,
+          rating: m.rating !== null && m.rating !== undefined ? String(m.rating) : "",
+          posterUrl: m.posterUrl ?? "",
+          backdropUrl: m.backdropUrl ?? "",
+          watchNowLink: m.watchNowLink ?? "",
+          downloadLink: m.downloadLink ?? "",
+          torrentLink: m.torrentLink ?? "",
+          hidden: Boolean(m.hidden),
+          lockedFields: Array.isArray(m.lockedFields) ? m.lockedFields : prev.lockedFields,
+        }));
       }
 
       setSuccessMsg("Title metadata saved successfully and audit log recorded.");

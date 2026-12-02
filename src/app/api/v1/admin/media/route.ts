@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { requireAdminRole } from "@/lib/admin-auth";
 import { formatApiError } from "@/lib/validation";
@@ -281,6 +282,11 @@ export async function POST(request: NextRequest) {
   });
 
   await invalidateMediaCache(createdMedia.id);
+  try {
+    revalidatePath("/");
+  } catch {
+    // Ignore outside Next.js request context (e.g. unit tests)
+  }
 
   return NextResponse.json(
     {
