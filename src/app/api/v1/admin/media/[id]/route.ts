@@ -247,7 +247,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
 
     await invalidateMediaCache(id);
     try {
-      revalidatePath("/");
+      revalidatePath("/", "layout");
       revalidatePath(`/title/${id}`);
     } catch {
       // Ignore outside Next.js request context (e.g. unit tests)
@@ -310,6 +310,12 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
     });
 
     await invalidateMediaCache(id);
+    try {
+      revalidatePath("/", "layout");
+      revalidatePath(`/title/${id}`);
+    } catch {
+      // Ignore outside Next.js request context (e.g. unit tests)
+    }
 
     return NextResponse.json({ success: true, id });
   } catch (error) {

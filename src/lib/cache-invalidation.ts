@@ -11,6 +11,7 @@ export async function invalidateMediaCache(mediaId?: string): Promise<void> {
       cache.del("media:counts"),
       cache.delPattern("media:hero:*"),
       cache.delPattern("media:list:*"),
+      cache.delPattern("taxonomies:*"),
       cache.delPattern("search:*"),
       cache.delPattern("suggest:*"),
     ];

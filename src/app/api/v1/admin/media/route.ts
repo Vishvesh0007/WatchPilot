@@ -283,7 +283,7 @@ export async function POST(request: NextRequest) {
 
   await invalidateMediaCache(createdMedia.id);
   try {
-    revalidatePath("/");
+    revalidatePath("/", "layout");
   } catch {
     // Ignore outside Next.js request context (e.g. unit tests)
   }
