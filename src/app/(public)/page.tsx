@@ -19,12 +19,12 @@ export default async function HomePage() {
       {/* Full-Width Cinematic Movie Hero Banner */}
       <HeroBanner items={heroItems} />
 
-      <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-8 flex flex-col gap-10">
-        {/* Decision Strip */}
-        <DecisionStrip candidates={catalogRes.items} />
-
+      <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-8 flex flex-col gap-9 sm:gap-10">
         {/* Trending Strip */}
         <TrendingStrip items={trendingRes.items} />
+
+        {/* Decision Strip */}
+        <DecisionStrip candidates={catalogRes.items} />
 
         {/* Main Catalog Explorer (DiscoveryRail + Grid + Sort + Density + Filters) */}
         <CatalogExplorer
