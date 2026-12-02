@@ -13,7 +13,7 @@ export function Header() {
     href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
 
   return (
-    <header className="sticky top-0 z-40 w-full border-b border-border bg-bg/95 backdrop-blur-md">
+    <header className="sticky top-0 z-50 w-full border-b border-border bg-bg isolate transform-gpu">
       {/* Top utility row */}
       <div className="relative w-full px-[clamp(20px,4.5vw,80px)] h-16 flex items-center justify-between gap-3">
         {/* Brand Logo (Left) */}
@@ -84,7 +84,7 @@ export function Header() {
       </div>
 
       {/* Primary category nav bar */}
-      <nav aria-label="Main Navigation" className="border-t border-border/40 bg-surface/40">
+      <nav aria-label="Main Navigation" className="border-t border-border/40 bg-surface">
         <div className="w-full px-[clamp(20px,4.5vw,80px)] h-10 flex items-center sm:justify-center gap-6 overflow-x-auto text-xs font-medium text-muted">
           <Link
             href="/"

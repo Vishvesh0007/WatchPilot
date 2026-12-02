@@ -21,6 +21,7 @@ export function TrendingStrip({ items }: TrendingStripProps) {
   const isHoveredRef = useRef(false);
   const isFocusedRef = useRef(false);
   const isTouchingRef = useRef(false);
+  const isInViewportRef = useRef(true);
   const manualPauseUntilRef = useRef(0);
   const touchResumeTimerRef = useRef<number | null>(null);
   const manualTransitionTimerRef = useRef<number | null>(null);
@@ -75,6 +76,25 @@ export function TrendingStrip({ items }: TrendingStripProps) {
     return () => observer.disconnect();
   }, [items.length, applyTransform, wrapPosition]);
 
+  // Pause autoplay when the carousel is completely outside the viewport
+  useEffect(() => {
+    const viewport = viewportRef.current;
+    if (!viewport || typeof IntersectionObserver === "undefined") return;
+
+    const io = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (entry) {
+          isInViewportRef.current = entry.isIntersecting;
+        }
+      },
+      { threshold: 0 }
+    );
+
+    io.observe(viewport);
+    return () => io.disconnect();
+  }, [items.length]);
+
   // Single requestAnimationFrame controller for continuous RIGHT -> LEFT movement
   useEffect(() => {
     if (items.length === 0 || prefersReducedMotion) return;
@@ -87,6 +107,7 @@ export function TrendingStrip({ items }: TrendingStripProps) {
       lastTime = now;
 
       const paused =
+        !isInViewportRef.current ||
         isHoveredRef.current ||
         isFocusedRef.current ||
         isTouchingRef.current ||
@@ -205,7 +226,7 @@ export function TrendingStrip({ items }: TrendingStripProps) {
             scroll("right");
           }
         }}
-        className="w-full overflow-hidden py-1.5 px-1 focus-visible:outline-accent"
+        className="relative z-0 w-full overflow-hidden isolate [contain:paint] py-1.5 px-1 focus-visible:outline-accent"
         tabIndex={0}
       >
         {/* Animated Track: [Original Sequence] + [Duplicate Sequence] */}
