@@ -1,10 +1,9 @@
 "use client";
 
-import { useRef, useState } from "react";
-import Image from "next/image";
-import Link from "next/link";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Flame } from "lucide-react";
 import { MediaListItem } from "@/modules/media/service";
+import { MediaCard } from "@/components/media/MediaCard";
 
 interface TrendingStripProps {
   items: MediaListItem[];
@@ -12,14 +11,27 @@ interface TrendingStripProps {
 
 export function TrendingStrip({ items }: TrendingStripProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
+  const [canScrollLeft, setCanScrollLeft] = useState(false);
+  const [canScrollRight, setCanScrollRight] = useState(true);
 
-  const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
+  const updateScrollButtons = useCallback(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    setCanScrollLeft(el.scrollLeft > 4);
+    setCanScrollRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
+  }, []);
+
+  useEffect(() => {
+    updateScrollButtons();
+    window.addEventListener("resize", updateScrollButtons);
+    return () => window.removeEventListener("resize", updateScrollButtons);
+  }, [updateScrollButtons, items.length]);
 
   const scroll = (direction: "left" | "right") => {
-    if (scrollRef.current) {
-      const offset = direction === "left" ? -300 : 300;
-      scrollRef.current.scrollBy({ left: offset, behavior: "smooth" });
-    }
+    const el = scrollRef.current;
+    if (!el) return;
+    const step = Math.max(420, Math.floor(el.clientWidth * 0.7));
+    el.scrollBy({ left: direction === "left" ? -step : step, behavior: "smooth" });
   };
 
   if (!items.length) return null;
@@ -36,16 +48,20 @@ export function TrendingStrip({ items }: TrendingStripProps) {
 
         <div className="flex items-center gap-1.5">
           <button
+            type="button"
             onClick={() => scroll("left")}
+            disabled={!canScrollLeft}
             aria-label="Scroll left"
-            className="w-7 h-7 rounded-ctl border border-border bg-surface flex items-center justify-center text-muted hover:text-text hover:bg-surface-2 transition-colors"
+            className="w-8 h-8 rounded-full border border-border bg-surface flex items-center justify-center text-muted hover:text-accent hover:border-accent/50 hover:bg-surface-2 transition-colors disabled:opacity-35 disabled:pointer-events-none"
           >
             <ChevronLeft className="w-4 h-4" />
           </button>
           <button
+            type="button"
             onClick={() => scroll("right")}
+            disabled={!canScrollRight}
             aria-label="Scroll right"
-            className="w-7 h-7 rounded-ctl border border-border bg-surface flex items-center justify-center text-muted hover:text-text hover:bg-surface-2 transition-colors"
+            className="w-8 h-8 rounded-full border border-border bg-surface flex items-center justify-center text-muted hover:text-accent hover:border-accent/50 hover:bg-surface-2 transition-colors disabled:opacity-35 disabled:pointer-events-none"
           >
             <ChevronRight className="w-4 h-4" />
           </button>
@@ -54,44 +70,23 @@ export function TrendingStrip({ items }: TrendingStripProps) {
 
       <div
         ref={scrollRef}
-        className="flex gap-3 sm:gap-4 overflow-x-auto pb-2 scrollbar-none snap-x focus-visible:outline-accent"
+        onScroll={updateScrollButtons}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowLeft") {
+            e.preventDefault();
+            scroll("left");
+          } else if (e.key === "ArrowRight") {
+            e.preventDefault();
+            scroll("right");
+          }
+        }}
+        className="flex flex-nowrap gap-3.5 sm:gap-4 overflow-x-auto py-1.5 px-1 scrollbar-none snap-x snap-mandatory focus-visible:outline-accent"
         tabIndex={0}
       >
         {items.map((item) => (
-          <Link
-            key={item.id}
-            href={`/title/${item.id}`}
-            className="group flex-shrink-0 w-28 sm:w-36 flex flex-col gap-1.5 snap-start"
-          >
-            <div className="relative aspect-[2/3] w-full rounded-poster overflow-hidden bg-surface-2 border border-border transition-all duration-200 group-hover:border-accent">
-              {item.posterUrl && !failedImages[item.id] ? (
-                <Image
-                  src={item.posterUrl}
-                  alt={`${item.title} poster`}
-                  fill
-                  sizes="(max-width: 640px) 112px, 144px"
-                  className="object-cover transition-transform duration-300 group-hover:scale-105"
-                  loading="lazy"
-                  onError={() =>
-                    setFailedImages((prev) => ({ ...prev, [item.id]: true }))
-                  }
-                />
-              ) : (
-                <div className="w-full h-full flex flex-col justify-end p-2 bg-gradient-to-t from-surface-3 via-surface-2 to-surface">
-                  <span className="text-[10px] font-semibold text-text line-clamp-2 leading-tight">
-                    {item.title}
-                  </span>
-                </div>
-              )}
-            </div>
-
-            <span className="text-xs font-medium text-text truncate group-hover:text-accent transition-colors">
-              {item.title}
-            </span>
-            <span className="text-[10px] text-muted tabular-nums">
-              {item.releaseDate ? new Date(item.releaseDate).getFullYear() : null}
-            </span>
-          </Link>
+          <div key={item.id} className="flex-shrink-0 w-40 sm:w-44 md:w-48 snap-start">
+            <MediaCard media={item} variant="trending" />
+          </div>
         ))}
       </div>
     </section>
