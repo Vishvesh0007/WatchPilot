@@ -10,6 +10,7 @@ import {
   isMovieType,
   validateMovieDistributionLinks,
 } from "@/modules/media/distribution-links";
+import { validateGenreIds } from "@/modules/media/genre-helpers";
 import { adminMediaStore, invalidateMediaCache } from "@/modules/media/admin-store";
 
 export const dynamic = "force-dynamic";
@@ -192,6 +193,25 @@ export async function POST(request: NextRequest) {
     ? (linkValidation.torrentLink ?? null)
     : null;
 
+  let validatedGenreIds: string[] = [];
+  if (data.genreIds && data.genreIds.length > 0) {
+    try {
+      const genreCheck = await validateGenreIds(data.genreIds);
+      if (!genreCheck.valid) {
+        return NextResponse.json(
+          formatApiError("VALIDATION_FAILED", `Invalid genre ID(s): ${genreCheck.invalidIds.join(", ")}`, [
+            { field: "genreIds", message: "One or more selected genres do not exist." },
+          ]),
+          { status: 400 }
+        );
+      }
+      validatedGenreIds = genreCheck.uniqueIds;
+    } catch {
+      // DB offline fallback
+      validatedGenreIds = Array.from(new Set(data.genreIds));
+    }
+  }
+
   let createdMedia: {
     id: string;
     type: string;
@@ -210,28 +230,55 @@ export async function POST(request: NextRequest) {
     torrentLink: string | null;
     hidden: boolean;
     lockedFields: unknown;
+    genres?: { id: string; name: string; slug: string }[];
   };
 
   try {
-    createdMedia = await db.media.create({
-      data: {
-        type: data.type,
-        title: data.title,
-        originalTitle: data.originalTitle || null,
-        synopsis: data.synopsis || null,
-        releaseDate: parsedReleaseDate,
-        runtimeMinutes: data.runtimeMinutes ?? null,
-        originCountry: data.originCountry || null,
-        rating: data.rating ?? null,
-        posterUrl: data.posterUrl ?? null,
-        backdropUrl: data.backdropUrl ?? null,
-        trailerUrl: data.trailerUrl ?? null,
-        watchNowLink: normalizedWatchNowLink,
-        downloadLink: normalizedDownloadLink,
-        torrentLink: normalizedTorrentLink,
-        hidden: data.hidden ?? false,
-        lockedFields: data.lockedFields ?? [],
-      },
+    createdMedia = await db.$transaction(async (tx) => {
+      const created = await tx.media.create({
+        data: {
+          type: data.type,
+          title: data.title,
+          originalTitle: data.originalTitle || null,
+          synopsis: data.synopsis || null,
+          releaseDate: parsedReleaseDate,
+          runtimeMinutes: data.runtimeMinutes ?? null,
+          originCountry: data.originCountry || null,
+          rating: data.rating ?? null,
+          posterUrl: data.posterUrl ?? null,
+          backdropUrl: data.backdropUrl ?? null,
+          trailerUrl: data.trailerUrl ?? null,
+          watchNowLink: normalizedWatchNowLink,
+          downloadLink: normalizedDownloadLink,
+          torrentLink: normalizedTorrentLink,
+          hidden: data.hidden ?? false,
+          lockedFields: data.lockedFields ?? [],
+        },
+      });
+
+      if (validatedGenreIds.length > 0) {
+        await tx.mediaGenre.createMany({
+          data: validatedGenreIds.map((genreId) => ({
+            mediaId: created.id,
+            genreId,
+          })),
+          skipDuplicates: true,
+        });
+      }
+
+      const withGenres = await tx.media.findUniqueOrThrow({
+        where: { id: created.id },
+        include: { genres: { include: { genre: true } } },
+      });
+
+      return {
+        ...withGenres,
+        genres: withGenres.genres.map((g) => ({
+          id: g.genre.id,
+          name: g.genre.name,
+          slug: g.genre.slug,
+        })),
+      };
     });
   } catch {
     const fallbackId = `media-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;

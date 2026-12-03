@@ -3,6 +3,7 @@ import path from "path";
 import { db } from "@/lib/db";
 import { logger } from "@/lib/logger";
 import { NormalizedMedia } from "@/adapters/metadata/interface";
+import { normalizeGenreSlug } from "./genre-helpers";
 
 interface MoodMapping {
   genre: string;
@@ -79,13 +80,21 @@ export async function importMediaItem(item: NormalizedMedia): Promise<string> {
   const moodMappings = getMoodMappings();
   const assignedMoodSlugs = new Set<string>();
 
-  for (const genreName of item.genres) {
-    const slug = genreName.toLowerCase().replace(/[^a-z0-9]+/g, "-");
-    const genre = await db.genre.upsert({
-      where: { slug },
-      update: { name: genreName },
-      create: { slug, name: genreName },
+  for (const rawGenreName of item.genres) {
+    const cleanName = rawGenreName.trim().replace(/\s+/g, " ");
+    const slug = normalizeGenreSlug(cleanName);
+    if (!cleanName || !slug) continue;
+
+    let genre = await db.genre.findFirst({
+      where: {
+        OR: [{ slug }, { name: { equals: cleanName, mode: "insensitive" } }],
+      },
     });
+    if (!genre) {
+      genre = await db.genre.create({
+        data: { slug, name: cleanName },
+      });
+    }
 
     await db.mediaGenre.upsert({
       where: { mediaId_genreId: { mediaId, genreId: genre.id } },
@@ -93,7 +102,7 @@ export async function importMediaItem(item: NormalizedMedia): Promise<string> {
       create: { mediaId, genreId: genre.id },
     });
 
-    const mapping = moodMappings.find((m) => m.genre === slug);
+    const mapping = moodMappings.find((m) => m.genre === genre.slug);
     if (mapping) {
       mapping.moods.forEach((m) => assignedMoodSlugs.add(m));
     }

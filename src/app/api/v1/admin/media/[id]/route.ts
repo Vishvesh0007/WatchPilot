@@ -9,6 +9,7 @@ import {
   isMovieType,
   validateMovieDistributionLinks,
 } from "@/modules/media/distribution-links";
+import { validateGenreIds } from "@/modules/media/genre-helpers";
 import {
   adminMediaStore,
   findExactFixtureMediaById,
@@ -42,6 +43,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
       if (dbRecord) {
         media = {
           ...dbRecord,
+          genreIds: dbRecord.genres.map((g) => g.genreId),
           watchNowLink: isMovieType(dbRecord.type) ? (dbRecord.watchNowLink ?? null) : null,
           downloadLink: isMovieType(dbRecord.type) ? (dbRecord.downloadLink ?? null) : null,
           torrentLink: isMovieType(dbRecord.type) ? (dbRecord.torrentLink ?? null) : null,
@@ -204,14 +206,53 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       afterSnapshot[key] = updatedData[key] ?? null;
     }
 
+    const hasGenreIdsField = Object.prototype.hasOwnProperty.call(bodyObj, "genreIds");
+    let validatedGenreIds: string[] | undefined;
+    if (hasGenreIdsField && data.genreIds !== undefined && dbReachable && existingDb) {
+      const genreCheck = await validateGenreIds(data.genreIds);
+      if (!genreCheck.valid) {
+        return NextResponse.json(
+          formatApiError("VALIDATION_FAILED", `Invalid genre ID(s): ${genreCheck.invalidIds.join(", ")}`, [
+            { field: "genreIds", message: "One or more selected genres do not exist." },
+          ]),
+          { status: 400 }
+        );
+      }
+      validatedGenreIds = genreCheck.uniqueIds;
+    }
+
     let updatedMedia: Record<string, unknown>;
     if (dbReachable && existingDb) {
-      const dbUpdated = await db.media.update({
-        where: { id },
-        data: updatedData,
+      const dbUpdated = await db.$transaction(async (tx) => {
+        if (Object.keys(updatedData).length > 0) {
+          await tx.media.update({
+            where: { id },
+            data: updatedData,
+          });
+        }
+
+        if (validatedGenreIds !== undefined) {
+          await tx.mediaGenre.deleteMany({ where: { mediaId: id } });
+          if (validatedGenreIds.length > 0) {
+            await tx.mediaGenre.createMany({
+              data: validatedGenreIds.map((genreId) => ({
+                mediaId: id,
+                genreId,
+              })),
+              skipDuplicates: true,
+            });
+          }
+        }
+
+        return tx.media.findUniqueOrThrow({
+          where: { id },
+          include: { genres: { include: { genre: true } } },
+        });
       });
+
       updatedMedia = {
         ...dbUpdated,
+        genreIds: dbUpdated.genres.map((g) => g.genreId),
         watchNowLink: isMovieType(dbUpdated.type) ? (dbUpdated.watchNowLink ?? null) : null,
         downloadLink: isMovieType(dbUpdated.type) ? (dbUpdated.downloadLink ?? null) : null,
         torrentLink: isMovieType(dbUpdated.type) ? (dbUpdated.torrentLink ?? null) : null,

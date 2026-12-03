@@ -4,6 +4,7 @@ import { useState, useEffect, use } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { ArrowLeft, Save, Tv, ExternalLink, Lock, Check, AlertCircle } from "lucide-react";
+import { GenreMultiSelect } from "@/components/admin/GenreMultiSelect";
 
 interface TitleEditProps {
   params: Promise<{ id: string }>;
@@ -31,6 +32,7 @@ export default function AdminTitleEditPage({ params }: TitleEditProps) {
     torrentLink: "",
     hidden: false,
     lockedFields: [] as string[],
+    genreIds: [] as string[],
   });
 
   const availableLockFields = [
@@ -62,6 +64,13 @@ export default function AdminTitleEditPage({ params }: TitleEditProps) {
           torrentLink: m.torrentLink || "",
           hidden: Boolean(m.hidden),
           lockedFields: Array.isArray(m.lockedFields) ? m.lockedFields : [],
+          genreIds: Array.isArray(m.genreIds)
+            ? m.genreIds
+            : Array.isArray(m.genres)
+              ? m.genres
+                  .map((g: { genreId?: string; id?: string }) => g.genreId || g.id)
+                  .filter((val: unknown): val is string => typeof val === "string")
+              : [],
         });
       } catch (err: any) {
         setErrorMsg(err.message || "Failed to load title");
@@ -101,6 +110,7 @@ export default function AdminTitleEditPage({ params }: TitleEditProps) {
         backdropUrl: formData.backdropUrl || null,
         hidden: formData.hidden,
         lockedFields: formData.lockedFields,
+        genreIds: formData.genreIds,
       };
 
       if (formData.type === "MOVIE") {
@@ -136,6 +146,7 @@ export default function AdminTitleEditPage({ params }: TitleEditProps) {
           torrentLink: m.torrentLink ?? "",
           hidden: Boolean(m.hidden),
           lockedFields: Array.isArray(m.lockedFields) ? m.lockedFields : prev.lockedFields,
+          genreIds: Array.isArray(m.genreIds) ? m.genreIds : prev.genreIds,
         }));
       }
 
@@ -295,6 +306,14 @@ export default function AdminTitleEditPage({ params }: TitleEditProps) {
                 />
                 <div className="w-9 h-5 bg-surface-2 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-border after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-destructive"></div>
               </label>
+            </div>
+
+            {/* Genres Assignment */}
+            <div className="p-4 rounded-card border border-border bg-surface">
+              <GenreMultiSelect
+                selectedIds={formData.genreIds}
+                onChange={(genreIds) => setFormData({ ...formData, genreIds })}
+              />
             </div>
 
             {formData.type === "MOVIE" && (

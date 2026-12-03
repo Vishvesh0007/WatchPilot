@@ -66,6 +66,15 @@ export default async function GenrePage({ params }: GenrePageProps) {
     getTaxonomies(),
   ]);
 
+  const matchedGenre = taxonomies.genres.find(
+    (g) => g.slug.toLowerCase() === slug.toLowerCase()
+  );
+  if (!matchedGenre && catalogRes.items.length === 0) {
+    notFound();
+  }
+
+  const displayGenreName = matchedGenre?.name || genreName;
+
   const intro =
     genreIntros[slug.toLowerCase()] ||
     `Explore top-rated ${genreName} movies and series verified across licensed digital streaming destinations.`;
@@ -89,7 +98,7 @@ export default async function GenrePage({ params }: GenrePageProps) {
       <Breadcrumbs
         items={[
           { label: "Genres", href: "/genres" },
-          { label: genreName },
+          { label: displayGenreName },
         ]}
       />
 
@@ -102,7 +111,7 @@ export default async function GenrePage({ params }: GenrePageProps) {
           </span>
         </div>
         <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-text">
-          {genreName}
+          {displayGenreName}
         </h1>
         <p className="text-xs sm:text-sm text-muted max-w-3xl leading-relaxed">
           {intro}
@@ -115,7 +124,7 @@ export default async function GenrePage({ params }: GenrePageProps) {
         genres={taxonomies.genres}
         languages={taxonomies.languages}
         moods={taxonomies.moods}
-        title={`${genreName} Titles`}
+        title={`${displayGenreName} Titles`}
       />
 
       {/* Related Genres Internal Linking */}
