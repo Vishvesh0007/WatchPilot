@@ -9,24 +9,66 @@ interface TrendingStripProps {
   items: MediaListItem[];
 }
 
+type CarouselInteractionState =
+  | "idle"
+  | "hover-paused"
+  | "pending-drag"
+  | "dragging"
+  | "resume-pending";
+
 const AUTOPLAY_SPEED_PX_PER_SEC = 35;
+const DRAG_THRESHOLD_PX = 6;
+const DRAG_RESUME_DELAY_MS = 1500;
+const TOUCH_RESUME_DELAY_MS = 1200;
 
 export function TrendingStrip({ items }: TrendingStripProps) {
   const viewportRef = useRef<HTMLDivElement>(null);
-  const trackRef = useRef<HTMLDivElement>(null);
   const sequenceRef = useRef<HTMLDivElement>(null);
 
-  const positionRef = useRef(0);
   const sequenceWidthRef = useRef(0);
-  const isHoveredRef = useRef(false);
+  const subpixelCarryRef = useRef(0);
+  const initializedRef = useRef(false);
+  const lastTimestampRef = useRef<number | null>(null);
+
+  const stateRef = useRef<CarouselInteractionState>("idle");
+  const isPointerInsideRef = useRef(false);
   const isFocusedRef = useRef(false);
   const isTouchingRef = useRef(false);
   const isInViewportRef = useRef(true);
-  const manualPauseUntilRef = useRef(0);
-  const touchResumeTimerRef = useRef<number | null>(null);
-  const manualTransitionTimerRef = useRef<number | null>(null);
+  const resumeTimerRef = useRef<number | null>(null);
 
+  const startXRef = useRef(0);
+  const startScrollLeftRef = useRef(0);
+  const activePointerIdRef = useRef<number | null>(null);
+  const didDragRef = useRef(false);
+
+  const [isDragging, setIsDragging] = useState(false);
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
+
+  const clearResumeTimer = useCallback(() => {
+    if (resumeTimerRef.current !== null) {
+      window.clearTimeout(resumeTimerRef.current);
+      resumeTimerRef.current = null;
+    }
+  }, []);
+
+  const scheduleAutoplayResume = useCallback(
+    (delayMs: number) => {
+      clearResumeTimer();
+      stateRef.current = "resume-pending";
+      resumeTimerRef.current = window.setTimeout(() => {
+        resumeTimerRef.current = null;
+        if (
+          stateRef.current === "resume-pending" &&
+          !isTouchingRef.current
+        ) {
+          stateRef.current = "idle";
+          lastTimestampRef.current = null;
+        }
+      }, delayMs);
+    },
+    [clearResumeTimer]
+  );
 
   useEffect(() => {
     if (typeof window === "undefined" || !window.matchMedia) return;
@@ -40,32 +82,32 @@ export function TrendingStrip({ items }: TrendingStripProps) {
     return () => mq.removeEventListener("change", onChange);
   }, []);
 
-  const applyTransform = useCallback((x: number) => {
-    if (trackRef.current) {
-      trackRef.current.style.transform = `translate3d(${x}px, 0, 0)`;
+  const wrapScroll = useCallback((el: HTMLDivElement) => {
+    const seqWidth = sequenceWidthRef.current;
+    if (seqWidth <= 0) return;
+    if (el.scrollLeft < seqWidth * 0.5) {
+      el.scrollLeft += seqWidth;
+    } else if (el.scrollLeft >= seqWidth * 1.5) {
+      el.scrollLeft -= seqWidth;
     }
   }, []);
 
-  const wrapPosition = useCallback((x: number): number => {
-    const seqWidth = sequenceWidthRef.current;
-    if (seqWidth <= 0) return x;
-    let wrapped = x;
-    while (wrapped <= -seqWidth) wrapped += seqWidth;
-    while (wrapped > 0) wrapped -= seqWidth;
-    return wrapped;
-  }, []);
-
-  // Measure single sequence width (including trailing gap) with ResizeObserver
+  // Measure single sequence width and initialize in the middle sequence
   useEffect(() => {
     const seqEl = sequenceRef.current;
-    if (!seqEl) return;
+    const viewport = viewportRef.current;
+    if (!seqEl || !viewport) return;
 
     const measure = () => {
       const rect = seqEl.getBoundingClientRect();
       if (rect.width > 0) {
         sequenceWidthRef.current = rect.width;
-        positionRef.current = wrapPosition(positionRef.current);
-        applyTransform(positionRef.current);
+        if (!initializedRef.current) {
+          viewport.scrollLeft = rect.width;
+          initializedRef.current = true;
+        } else {
+          wrapScroll(viewport);
+        }
       }
     };
 
@@ -74,9 +116,9 @@ export function TrendingStrip({ items }: TrendingStripProps) {
     const observer = new ResizeObserver(measure);
     observer.observe(seqEl);
     return () => observer.disconnect();
-  }, [items.length, applyTransform, wrapPosition]);
+  }, [items.length, wrapScroll]);
 
-  // Pause autoplay when the carousel is completely outside the viewport
+  // Pause autoplay when completely outside the viewport
   useEffect(() => {
     const viewport = viewportRef.current;
     if (!viewport || typeof IntersectionObserver === "undefined") return;
@@ -86,6 +128,9 @@ export function TrendingStrip({ items }: TrendingStripProps) {
         const entry = entries[0];
         if (entry) {
           isInViewportRef.current = entry.isIntersecting;
+          if (entry.isIntersecting) {
+            lastTimestampRef.current = null;
+          }
         }
       },
       { threshold: 0 }
@@ -95,29 +140,35 @@ export function TrendingStrip({ items }: TrendingStripProps) {
     return () => io.disconnect();
   }, [items.length]);
 
-  // Single requestAnimationFrame controller for continuous RIGHT -> LEFT movement
+  // Single recoverable requestAnimationFrame loop for RIGHT -> LEFT autoplay
   useEffect(() => {
-    if (items.length === 0 || prefersReducedMotion) return;
+    const viewport = viewportRef.current;
+    if (!viewport || items.length === 0 || prefersReducedMotion) return;
 
     let rafId = 0;
-    let lastTime = performance.now();
 
     const tick = (now: number) => {
-      const dt = Math.min((now - lastTime) / 1000, 0.05);
-      lastTime = now;
+      if (lastTimestampRef.current === null) {
+        lastTimestampRef.current = now;
+      }
+      const dt = Math.min((now - lastTimestampRef.current) / 1000, 0.05);
+      lastTimestampRef.current = now;
 
-      const paused =
-        !isInViewportRef.current ||
-        isHoveredRef.current ||
-        isFocusedRef.current ||
-        isTouchingRef.current ||
-        Date.now() < manualPauseUntilRef.current;
+      const canAutoplay =
+        stateRef.current === "idle" &&
+        isInViewportRef.current &&
+        !isFocusedRef.current &&
+        !isTouchingRef.current &&
+        sequenceWidthRef.current > 0;
 
-      if (!paused && sequenceWidthRef.current > 0) {
-        // Decreasing X moves cards RIGHT -> LEFT
-        const nextX = positionRef.current - AUTOPLAY_SPEED_PX_PER_SEC * dt;
-        positionRef.current = wrapPosition(nextX);
-        applyTransform(positionRef.current);
+      if (canAutoplay) {
+        subpixelCarryRef.current += AUTOPLAY_SPEED_PX_PER_SEC * dt;
+        const wholePx = Math.trunc(subpixelCarryRef.current);
+        if (wholePx >= 1) {
+          viewport.scrollLeft += wholePx;
+          subpixelCarryRef.current -= wholePx;
+          wrapScroll(viewport);
+        }
       }
 
       rafId = window.requestAnimationFrame(tick);
@@ -126,37 +177,111 @@ export function TrendingStrip({ items }: TrendingStripProps) {
     rafId = window.requestAnimationFrame(tick);
     return () => {
       window.cancelAnimationFrame(rafId);
-      if (touchResumeTimerRef.current !== null) {
-        window.clearTimeout(touchResumeTimerRef.current);
-      }
-      if (manualTransitionTimerRef.current !== null) {
-        window.clearTimeout(manualTransitionTimerRef.current);
-      }
+      clearResumeTimer();
     };
-  }, [items.length, prefersReducedMotion, applyTransform, wrapPosition]);
+  }, [items.length, prefersReducedMotion, wrapScroll, clearResumeTimer]);
+
+  const finishMouseDrag = useCallback(() => {
+    if (
+      stateRef.current !== "pending-drag" &&
+      stateRef.current !== "dragging"
+    ) {
+      return;
+    }
+
+    const wasDragging = stateRef.current === "dragging";
+    const viewport = viewportRef.current;
+    if (
+      viewport &&
+      activePointerIdRef.current !== null &&
+      viewport.hasPointerCapture?.(activePointerIdRef.current)
+    ) {
+      try {
+        viewport.releasePointerCapture(activePointerIdRef.current);
+      } catch {
+        // Ignore if already released
+      }
+    }
+    activePointerIdRef.current = null;
+    setIsDragging(false);
+
+    if (wasDragging) {
+      // Resume autoplay after 1.5s even if pointer remains inside the carousel
+      scheduleAutoplayResume(DRAG_RESUME_DELAY_MS);
+      window.setTimeout(() => {
+        didDragRef.current = false;
+      }, 0);
+    } else {
+      stateRef.current = isPointerInsideRef.current ? "hover-paused" : "idle";
+      lastTimestampRef.current = null;
+    }
+  }, [scheduleAutoplayResume]);
+
+  // Global pointerup/pointercancel safety net if mouse is released outside carousel
+  useEffect(() => {
+    const onWindowPointerEnd = () => {
+      finishMouseDrag();
+    };
+    window.addEventListener("pointerup", onWindowPointerEnd);
+    window.addEventListener("pointercancel", onWindowPointerEnd);
+    return () => {
+      window.removeEventListener("pointerup", onWindowPointerEnd);
+      window.removeEventListener("pointercancel", onWindowPointerEnd);
+    };
+  }, [finishMouseDrag]);
 
   const scroll = (direction: "left" | "right") => {
-    const track = trackRef.current;
     const viewport = viewportRef.current;
-    if (!track || !viewport) return;
-
-    manualPauseUntilRef.current = Date.now() + 1800;
+    if (!viewport) return;
+    wrapScroll(viewport);
     const step = Math.max(360, Math.floor(viewport.clientWidth * 0.55));
-    // Previous ("left") shifts visible cards right (+step); Next ("right") shifts them left (-step)
-    const delta = direction === "left" ? step : -step;
-    positionRef.current = wrapPosition(positionRef.current + delta);
+    viewport.scrollBy({
+      left: direction === "left" ? -step : step,
+      behavior: "smooth",
+    });
+    scheduleAutoplayResume(DRAG_RESUME_DELAY_MS);
+  };
 
-    track.style.transition = "transform 320ms cubic-bezier(0.22, 1, 0.36, 1)";
-    applyTransform(positionRef.current);
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType !== "mouse" || e.button !== 0) return;
+    const viewport = viewportRef.current;
+    if (!viewport) return;
 
-    if (manualTransitionTimerRef.current !== null) {
-      window.clearTimeout(manualTransitionTimerRef.current);
+    clearResumeTimer();
+    isFocusedRef.current = false;
+    stateRef.current = "pending-drag";
+    didDragRef.current = false;
+    activePointerIdRef.current = e.pointerId;
+    startXRef.current = e.clientX;
+    startScrollLeftRef.current = viewport.scrollLeft;
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (
+      e.pointerType !== "mouse" ||
+      (stateRef.current !== "pending-drag" && stateRef.current !== "dragging")
+    ) {
+      return;
     }
-    manualTransitionTimerRef.current = window.setTimeout(() => {
-      if (trackRef.current) {
-        trackRef.current.style.transition = "none";
+    const viewport = viewportRef.current;
+    if (!viewport) return;
+
+    const dx = e.clientX - startXRef.current;
+    if (stateRef.current === "pending-drag" && Math.abs(dx) > DRAG_THRESHOLD_PX) {
+      stateRef.current = "dragging";
+      didDragRef.current = true;
+      setIsDragging(true);
+      try {
+        viewport.setPointerCapture?.(e.pointerId);
+      } catch {
+        // Ignore if pointer capture is unavailable
       }
-    }, 340);
+    }
+
+    if (stateRef.current === "dragging") {
+      viewport.scrollLeft = startScrollLeftRef.current - dx;
+      wrapScroll(viewport);
+    }
   };
 
   if (!items.length) return null;
@@ -191,31 +316,61 @@ export function TrendingStrip({ items }: TrendingStripProps) {
         </div>
       </div>
 
-      {/* Carousel Viewport */}
+      {/* Scrollable Carousel Viewport */}
       <div
         ref={viewportRef}
         onMouseEnter={() => {
-          isHoveredRef.current = true;
+          isPointerInsideRef.current = true;
+          if (stateRef.current === "idle") {
+            stateRef.current = "hover-paused";
+          }
         }}
         onMouseLeave={() => {
-          isHoveredRef.current = false;
+          isPointerInsideRef.current = false;
+          isFocusedRef.current = false;
+          if (
+            stateRef.current === "hover-paused" ||
+            stateRef.current === "resume-pending"
+          ) {
+            clearResumeTimer();
+            stateRef.current = "idle";
+            lastTimestampRef.current = null;
+          }
         }}
         onFocusCapture={() => {
           isFocusedRef.current = true;
         }}
         onBlurCapture={() => {
           isFocusedRef.current = false;
+          lastTimestampRef.current = null;
         }}
         onTouchStart={() => {
           isTouchingRef.current = true;
-          if (touchResumeTimerRef.current !== null) {
-            window.clearTimeout(touchResumeTimerRef.current);
-          }
+          clearResumeTimer();
         }}
         onTouchEnd={() => {
-          touchResumeTimerRef.current = window.setTimeout(() => {
-            isTouchingRef.current = false;
-          }, 1500);
+          isTouchingRef.current = false;
+          scheduleAutoplayResume(TOUCH_RESUME_DELAY_MS);
+        }}
+        onTouchCancel={() => {
+          isTouchingRef.current = false;
+          scheduleAutoplayResume(TOUCH_RESUME_DELAY_MS);
+        }}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={finishMouseDrag}
+        onPointerCancel={finishMouseDrag}
+        onLostPointerCapture={finishMouseDrag}
+        onDragStart={(e) => e.preventDefault()}
+        onClickCapture={(e) => {
+          if (didDragRef.current) {
+            e.preventDefault();
+            e.stopPropagation();
+            didDragRef.current = false;
+          }
+        }}
+        onScroll={() => {
+          if (viewportRef.current) wrapScroll(viewportRef.current);
         }}
         onKeyDown={(e) => {
           if (e.key === "ArrowLeft") {
@@ -226,21 +381,19 @@ export function TrendingStrip({ items }: TrendingStripProps) {
             scroll("right");
           }
         }}
-        className="relative z-0 w-full overflow-hidden isolate [contain:paint] py-1.5 px-1 focus-visible:outline-accent"
+        className={`relative z-0 w-full overflow-x-auto overflow-y-hidden isolate [contain:paint] scrollbar-none [-webkit-overflow-scrolling:touch] touch-pan-x touch-pan-y py-1.5 px-1 focus-visible:outline-accent ${
+          isDragging ? "cursor-grabbing select-none" : "cursor-grab"
+        }`}
         tabIndex={0}
       >
-        {/* Animated Track: [Original Sequence] + [Duplicate Sequence] */}
-        <div
-          ref={trackRef}
-          className="flex flex-nowrap w-max will-change-transform"
-        >
+        <div className="flex flex-nowrap w-max">
           <div
             ref={sequenceRef}
             className="flex flex-nowrap gap-3.5 sm:gap-4 pr-3.5 sm:pr-4 shrink-0"
           >
             {items.map((item) => (
               <div
-                key={`orig-${item.id}`}
+                key={`seq1-${item.id}`}
                 className="flex-shrink-0 w-40 sm:w-44 md:w-48"
               >
                 <MediaCard media={item} variant="trending" />
@@ -254,7 +407,21 @@ export function TrendingStrip({ items }: TrendingStripProps) {
           >
             {items.map((item) => (
               <div
-                key={`dup-${item.id}`}
+                key={`seq2-${item.id}`}
+                className="flex-shrink-0 w-40 sm:w-44 md:w-48"
+              >
+                <MediaCard media={item} variant="trending" />
+              </div>
+            ))}
+          </div>
+
+          <div
+            aria-hidden="true"
+            className="flex flex-nowrap gap-3.5 sm:gap-4 pr-3.5 sm:pr-4 shrink-0"
+          >
+            {items.map((item) => (
+              <div
+                key={`seq3-${item.id}`}
                 className="flex-shrink-0 w-40 sm:w-44 md:w-48"
               >
                 <MediaCard media={item} variant="trending" />
