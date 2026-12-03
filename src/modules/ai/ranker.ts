@@ -1,5 +1,6 @@
 import { MovieDiscoveryIntent } from "./intent-schema";
 import { MediaListItem } from "@/modules/media/service";
+import { LanguageKind, resolveLanguageMeta } from "@/modules/media/language-utils";
 
 export interface RankedResult {
   media: MediaListItem;
@@ -51,6 +52,53 @@ function tokenMatches(requested: string, candidateValues: string[]): boolean {
     const normVal = normalizeToken(val);
     if (equivs.has(normVal)) return true;
     return val.toLowerCase().includes(reqRaw) || normVal.includes(normReq);
+  });
+}
+
+function matchesLanguageConstraint(
+  item: MediaListItem,
+  requested: string[],
+  requiredKind?: LanguageKind
+): boolean {
+  if (requested.length === 0) return true;
+
+  const targetKeys = new Set<string>();
+  for (const req of requested) {
+    const meta = resolveLanguageMeta(req);
+    targetKeys.add(req.toLowerCase().trim());
+    targetKeys.add(meta.code.toLowerCase());
+    targetKeys.add(meta.slug.toLowerCase());
+  }
+
+  if (requiredKind) {
+    if (!item.languageDetails || item.languageDetails.length === 0) {
+      return false;
+    }
+    return item.languageDetails.some(
+      (ld) =>
+        ld.kind === requiredKind &&
+        (targetKeys.has(ld.code.toLowerCase()) ||
+          targetKeys.has(ld.slug.toLowerCase()) ||
+          targetKeys.has(ld.name.toLowerCase()))
+    );
+  }
+
+  if (item.languageDetails && item.languageDetails.length > 0) {
+    return item.languageDetails.some(
+      (ld) =>
+        targetKeys.has(ld.code.toLowerCase()) ||
+        targetKeys.has(ld.slug.toLowerCase()) ||
+        targetKeys.has(ld.name.toLowerCase())
+    );
+  }
+
+  return item.languages.some((code) => {
+    const meta = resolveLanguageMeta(code);
+    return (
+      targetKeys.has(code.toLowerCase()) ||
+      targetKeys.has(meta.code.toLowerCase()) ||
+      targetKeys.has(meta.slug.toLowerCase())
+    );
   });
 }
 
@@ -123,6 +171,20 @@ export function rankCandidates(
       }
     }
 
+    // --- Hard filter: languages (distinguishing original, audio/dubbed, subtitles) ---
+    if (intent.languages && intent.languages.length > 0) {
+      if (!matchesLanguageConstraint(item, intent.languages)) continue;
+    }
+    if (intent.original_languages && intent.original_languages.length > 0) {
+      if (!matchesLanguageConstraint(item, intent.original_languages, "original")) continue;
+    }
+    if (intent.audio_languages && intent.audio_languages.length > 0) {
+      if (!matchesLanguageConstraint(item, intent.audio_languages, "audio")) continue;
+    }
+    if (intent.subtitle_languages && intent.subtitle_languages.length > 0) {
+      if (!matchesLanguageConstraint(item, intent.subtitle_languages, "subtitle")) continue;
+    }
+
     // --- Scoring ---
     let score = 0;
     const features: { label: string; delta: number }[] = [];
@@ -161,6 +223,16 @@ export function rankCandidates(
       const qualityScore = weights.qualitySignal * (item.rating / 10);
       score += qualityScore;
       features.push({ label: "highly rated", delta: qualityScore });
+    }
+
+    const hasLanguageFilter =
+      (intent.languages?.length ?? 0) > 0 ||
+      (intent.original_languages?.length ?? 0) > 0 ||
+      (intent.audio_languages?.length ?? 0) > 0 ||
+      (intent.subtitle_languages?.length ?? 0) > 0;
+    if (hasLanguageFilter) {
+      score += 0.12;
+      features.push({ label: "language match", delta: 0.25 });
     }
 
     // Ensure minimum baseline

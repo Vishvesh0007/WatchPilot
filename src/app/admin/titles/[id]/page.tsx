@@ -4,7 +4,7 @@ import { useState, useEffect, use } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { ArrowLeft, Save, Tv, ExternalLink, Lock, Check, AlertCircle } from "lucide-react";
-import { GenreMultiSelect, MoodMultiSelect } from "@/components/admin/GenreMultiSelect";
+import { GenreMultiSelect, MoodMultiSelect, LanguageMultiSelect } from "@/components/admin/GenreMultiSelect";
 
 interface TitleEditProps {
   params: Promise<{ id: string }>;
@@ -34,6 +34,9 @@ export default function AdminTitleEditPage({ params }: TitleEditProps) {
     lockedFields: [] as string[],
     genreIds: [] as string[],
     moodIds: [] as string[],
+    originalLanguageIds: [] as string[],
+    audioLanguageIds: [] as string[],
+    subtitleLanguageIds: [] as string[],
   });
 
   const availableLockFields = [
@@ -79,6 +82,15 @@ export default function AdminTitleEditPage({ params }: TitleEditProps) {
                   .map((md: { moodId?: string; id?: string }) => md.moodId || md.id)
                   .filter((val: unknown): val is string => typeof val === "string")
               : [],
+          originalLanguageIds: Array.isArray(m.originalLanguageIds)
+            ? m.originalLanguageIds
+            : [],
+          audioLanguageIds: Array.isArray(m.audioLanguageIds)
+            ? m.audioLanguageIds
+            : [],
+          subtitleLanguageIds: Array.isArray(m.subtitleLanguageIds)
+            ? m.subtitleLanguageIds
+            : [],
         });
       } catch (err: any) {
         setErrorMsg(err.message || "Failed to load title");
@@ -120,6 +132,9 @@ export default function AdminTitleEditPage({ params }: TitleEditProps) {
         lockedFields: formData.lockedFields,
         genreIds: formData.genreIds,
         moodIds: formData.moodIds,
+        originalLanguageIds: formData.originalLanguageIds,
+        audioLanguageIds: formData.audioLanguageIds,
+        subtitleLanguageIds: formData.subtitleLanguageIds,
       };
 
       if (formData.type === "MOVIE") {
@@ -157,6 +172,15 @@ export default function AdminTitleEditPage({ params }: TitleEditProps) {
           lockedFields: Array.isArray(m.lockedFields) ? m.lockedFields : prev.lockedFields,
           genreIds: Array.isArray(m.genreIds) ? m.genreIds : prev.genreIds,
           moodIds: Array.isArray(m.moodIds) ? m.moodIds : prev.moodIds,
+          originalLanguageIds: Array.isArray(m.originalLanguageIds)
+            ? m.originalLanguageIds
+            : prev.originalLanguageIds,
+          audioLanguageIds: Array.isArray(m.audioLanguageIds)
+            ? m.audioLanguageIds
+            : prev.audioLanguageIds,
+          subtitleLanguageIds: Array.isArray(m.subtitleLanguageIds)
+            ? m.subtitleLanguageIds
+            : prev.subtitleLanguageIds,
         }));
       }
 
@@ -328,6 +352,32 @@ export default function AdminTitleEditPage({ params }: TitleEditProps) {
                 selectedIds={formData.moodIds}
                 onChange={(moodIds) => setFormData({ ...formData, moodIds })}
               />
+              <div className="pt-2 border-t border-border/60 flex flex-col gap-3">
+                <div className="text-[11px] font-semibold text-muted uppercase tracking-wider">
+                  Languages (Original, Audio / Dubbed, Subtitles)
+                </div>
+                <LanguageMultiSelect
+                  label="Original Language(s)"
+                  selectedIds={formData.originalLanguageIds}
+                  onChange={(originalLanguageIds) =>
+                    setFormData({ ...formData, originalLanguageIds })
+                  }
+                />
+                <LanguageMultiSelect
+                  label="Audio / Dubbed Languages"
+                  selectedIds={formData.audioLanguageIds}
+                  onChange={(audioLanguageIds) =>
+                    setFormData({ ...formData, audioLanguageIds })
+                  }
+                />
+                <LanguageMultiSelect
+                  label="Subtitle Languages"
+                  selectedIds={formData.subtitleLanguageIds}
+                  onChange={(subtitleLanguageIds) =>
+                    setFormData({ ...formData, subtitleLanguageIds })
+                  }
+                />
+              </div>
             </div>
 
             {formData.type === "MOVIE" && (

@@ -20,7 +20,7 @@ import {
   Plus,
   Trash2,
 } from "lucide-react";
-import { GenreMultiSelect, MoodMultiSelect } from "@/components/admin/GenreMultiSelect";
+import { GenreMultiSelect, MoodMultiSelect, LanguageMultiSelect } from "@/components/admin/GenreMultiSelect";
 
 interface AdminMediaItem {
   id: string;
@@ -62,6 +62,9 @@ export default function AdminTitlesPage() {
     synopsis: "",
     genreIds: [] as string[],
     moodIds: [] as string[],
+    originalLanguageIds: [] as string[],
+    audioLanguageIds: [] as string[],
+    subtitleLanguageIds: [] as string[],
     watchNowLink: "",
     downloadLink: "",
     torrentLink: "",
@@ -166,6 +169,9 @@ export default function AdminTitlesPage() {
         synopsis: createForm.synopsis.trim() || null,
         genreIds: createForm.genreIds,
         moodIds: createForm.moodIds,
+        originalLanguageIds: createForm.originalLanguageIds,
+        audioLanguageIds: createForm.audioLanguageIds,
+        subtitleLanguageIds: createForm.subtitleLanguageIds,
       };
 
       if (createForm.type === "MOVIE") {
@@ -197,6 +203,9 @@ export default function AdminTitlesPage() {
         synopsis: "",
         genreIds: [],
         moodIds: [],
+        originalLanguageIds: [],
+        audioLanguageIds: [],
+        subtitleLanguageIds: [],
         watchNowLink: "",
         downloadLink: "",
         torrentLink: "",
@@ -778,6 +787,33 @@ export default function AdminTitlesPage() {
                 selectedIds={createForm.moodIds}
                 onChange={(moodIds) => setCreateForm({ ...createForm, moodIds })}
               />
+
+              <div className="p-3 rounded-card border border-border bg-surface-2/40 flex flex-col gap-3">
+                <div className="text-[11px] font-semibold text-text uppercase tracking-wider">
+                  Languages (Original, Audio / Dubbed, Subtitles)
+                </div>
+                <LanguageMultiSelect
+                  label="Original Language(s)"
+                  selectedIds={createForm.originalLanguageIds}
+                  onChange={(originalLanguageIds) =>
+                    setCreateForm({ ...createForm, originalLanguageIds })
+                  }
+                />
+                <LanguageMultiSelect
+                  label="Audio / Dubbed Languages"
+                  selectedIds={createForm.audioLanguageIds}
+                  onChange={(audioLanguageIds) =>
+                    setCreateForm({ ...createForm, audioLanguageIds })
+                  }
+                />
+                <LanguageMultiSelect
+                  label="Subtitle Languages"
+                  selectedIds={createForm.subtitleLanguageIds}
+                  onChange={(subtitleLanguageIds) =>
+                    setCreateForm({ ...createForm, subtitleLanguageIds })
+                  }
+                />
+              </div>
 
               {createForm.type === "MOVIE" && (
                 <div className="p-3 rounded-card border border-border bg-surface-2/60 flex flex-col gap-3">

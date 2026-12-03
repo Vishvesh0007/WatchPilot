@@ -26,6 +26,7 @@ interface CatalogExplorerProps {
   moods?: TaxonomyItem[];
   fixedType?: string;
   fixedMood?: string;
+  fixedLanguage?: string;
   title?: string;
 }
 
@@ -37,6 +38,7 @@ export function CatalogExplorer({
   moods = [],
   fixedType,
   fixedMood,
+  fixedLanguage,
   title = "Explore Catalog",
 }: CatalogExplorerProps) {
   const [items, setItems] = useState<MediaListItem[]>(initialItems);
@@ -45,6 +47,7 @@ export function CatalogExplorer({
   const [filters, setFilters] = useState<ActiveFilters>(() => ({
     ...(fixedType ? { type: fixedType } : {}),
     ...(fixedMood ? { mood: fixedMood } : {}),
+    ...(fixedLanguage ? { language: fixedLanguage } : {}),
   }));
   const [density, setDensity] = useState<"comfortable" | "compact">("comfortable");
   const [isLoading, setIsLoading] = useState(false);
@@ -88,7 +91,14 @@ export function CatalogExplorer({
       } else if (currentFilters.mood) {
         queryParams.set("mood", currentFilters.mood);
       }
-      if (currentFilters.language) queryParams.set("language", currentFilters.language);
+      if (fixedLanguage) {
+        queryParams.set("language", fixedLanguage);
+      } else if (currentFilters.language) {
+        queryParams.set("language", currentFilters.language);
+      }
+      if (currentFilters.languageKind) {
+        queryParams.set("languageKind", currentFilters.languageKind);
+      }
       if (currentFilters.year) queryParams.set("year", String(currentFilters.year));
       if (currentFilters.runtimeMax) queryParams.set("runtimeMax", String(currentFilters.runtimeMax));
 
@@ -115,6 +125,7 @@ export function CatalogExplorer({
       ...newFilters,
       ...(fixedType ? { type: fixedType } : {}),
       ...(fixedMood ? { mood: fixedMood } : {}),
+      ...(fixedLanguage ? { language: fixedLanguage } : {}),
     };
     setFilters(merged);
     fetchItems(1, merged, sort);
@@ -239,7 +250,7 @@ export function CatalogExplorer({
           languages={languages}
           moods={moods}
           activeGenre={filters.genre}
-          activeLanguage={filters.language}
+          activeLanguage={filters.language || fixedLanguage}
           activeMood={filters.mood || fixedMood}
           onGenreSelect={handleGenreRailSelect}
           onLanguageSelect={handleLanguageRailSelect}
@@ -272,7 +283,11 @@ export function CatalogExplorer({
             onChange={handleFiltersChange}
             availableGenres={genres.map((g) => ({ slug: g.slug || "", name: g.name || g.slug || "" }))}
             availableMoods={moods?.map((m) => ({ slug: m.slug || "", name: m.name || m.slug || "" }))}
-            availableLanguages={languages.map((l) => ({ code: l.code || "" }))}
+            availableLanguages={languages.map((l) => ({
+              slug: l.slug || l.code || "",
+              code: l.code || l.slug || "",
+              label: l.name || (l.code ? l.code.toUpperCase() : ""),
+            }))}
           />
 
           {/* Catalog Grid or Loading Skeletons */}

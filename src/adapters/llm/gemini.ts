@@ -10,11 +10,14 @@ Your ONLY job is to parse a user's natural-language viewing request into a struc
   "similar_to": string[],      // ONLY titles explicitly mentioned by the user (never invent titles)
   "max_runtime_minutes": number | null,
   "min_runtime_minutes": number | null,
-  "languages": string[],       // ISO 639-1 codes e.g. ["en","ja","hi","ko"]
-  "years": number[],           // explicit years or expanded decades/ranges (e.g. "2000s" -> [2000,2001,...,2009], "1990" -> [1990])
-  "avoid": string[],           // genres, moods, or titles to exclude
-  "tone": string | null,       // concise 1-3 word tone or null
-  "confidence": number         // 0.0 to 1.0
+  "languages": string[],          // general language preference (slugs or ISO codes, OR semantics when multiple)
+  "original_languages": string[], // ONLY when user explicitly asks for original language
+  "audio_languages": string[],    // ONLY when user explicitly asks for dubbed/audio language (e.g. "Hindi dubbed", "English audio")
+  "subtitle_languages": string[], // ONLY when user explicitly asks for subtitles (e.g. "Spanish subtitles")
+  "years": number[],              // explicit years or expanded decades/ranges (e.g. "after 2015" -> [2016..currentYear], "2000s" -> [2000..2009], "1990" -> [1990])
+  "avoid": string[],              // genres, moods, or titles to exclude
+  "tone": string | null,          // concise 1-3 word tone or null
+  "confidence": number            // 0.0 to 1.0
 }
 
 Semantic mapping rules:
@@ -24,6 +27,10 @@ Semantic mapping rules:
   - "cry", "sad", "heartbreaking", "emotional" -> ["emotional", "sad"]
   - "mind-blowing", "twists", "make me think" -> ["mind-bending", "thought-provoking", "suspenseful"]
   - "funny and relaxing", "chill", "light" -> ["funny", "lighthearted", "feel-good"]
+- Language rules:
+  - Map requests to Available Languages slugs/codes when provided.
+  - Distinguish general language ("Hindi movie" -> languages: ["hindi"]), dubbed/audio ("Hindi dubbed anime" -> audio_languages: ["hindi"]), original ("Japanese original" -> original_languages: ["japanese"]), and subtitles ("Spanish subtitles" -> subtitle_languages: ["spanish"]).
+  - Do NOT put a language into audio_languages unless the user asked for dubbed/audio.
 - Time parsing:
   - "under 90 minutes" -> max_runtime_minutes: 90
   - "under 2 hours" / "less than 2 hours" -> max_runtime_minutes: 120
@@ -67,10 +74,18 @@ export class GeminiLLMAdapter implements LLMAdapter {
             .join(", ")}`
         : null;
 
+    const languageCatalog =
+      ctx.availableLanguages && ctx.availableLanguages.length > 0
+        ? `Available Languages (use slugs or codes): ${ctx.availableLanguages
+            .map((l) => `${l.slug}${l.code ? `/${l.code}` : ""} (${l.name})`)
+            .join(", ")}`
+        : null;
+
     const userMessage = [
       `Query: "${query}"`,
       moodCatalog,
       genreCatalog,
+      languageCatalog,
       ctx.session?.mood ? `Current session mood: ${ctx.session.mood}` : null,
       ctx.session?.time_available_minutes
         ? `Time available: ${ctx.session.time_available_minutes} minutes`

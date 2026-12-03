@@ -9,6 +9,7 @@ export interface ActiveFilters {
   genre?: string;
   mood?: string;
   language?: string;
+  languageKind?: "original" | "audio" | "subtitle";
   year?: number;
   runtimeMax?: number;
 }
@@ -18,7 +19,7 @@ interface FilterBarProps {
   onChange: (filters: ActiveFilters) => void;
   availableGenres?: { slug: string; name: string }[];
   availableMoods?: { slug: string; name: string }[];
-  availableLanguages?: { code: string; label?: string }[];
+  availableLanguages?: { slug?: string; code: string; label?: string }[];
 }
 
 export function FilterBar({
@@ -65,8 +66,20 @@ export function FilterBar({
     onChange({ ...filters, mood: filters.mood === slug ? undefined : slug });
   };
 
-  const handleLanguageSelect = (code?: string) => {
-    onChange({ ...filters, language: filters.language === code ? undefined : code });
+  const handleLanguageSelect = (val?: string) => {
+    const nextLang = val || undefined;
+    onChange({
+      ...filters,
+      language: filters.language === nextLang ? undefined : nextLang,
+      languageKind:
+        filters.language === nextLang || !nextLang ? undefined : filters.languageKind,
+    });
+  };
+
+  const handleLanguageKindSelect = (kind?: string) => {
+    const normalized =
+      kind === "original" || kind === "audio" || kind === "subtitle" ? kind : undefined;
+    onChange({ ...filters, languageKind: normalized });
   };
 
   const handleYearSelect = (year?: number) => {
@@ -141,6 +154,56 @@ export function FilterBar({
               );
             })}
           </div>
+
+          {/* Language Dropdown + Track Kind */}
+          {availableLanguages.length > 0 && (
+            <>
+              <div className="h-4 w-px bg-border mx-1" />
+              <div className="flex items-center gap-1.5">
+                <label
+                  htmlFor="catalog-language-filter"
+                  className="text-muted font-medium text-[11px] uppercase tracking-wider"
+                >
+                  Language:
+                </label>
+                <select
+                  id="catalog-language-filter"
+                  value={filters.language || ""}
+                  onChange={(e) =>
+                    onChange({
+                      ...filters,
+                      language: e.target.value || undefined,
+                      languageKind: e.target.value ? filters.languageKind : undefined,
+                    })
+                  }
+                  className="h-7 px-2 rounded-chip border border-border bg-surface text-xs text-text focus:outline-none focus:border-accent"
+                >
+                  <option value="">All Languages</option>
+                  {availableLanguages.map((l) => {
+                    const val = l.slug || l.code;
+                    return (
+                      <option key={val} value={val}>
+                        {l.label || l.code.toUpperCase()}
+                      </option>
+                    );
+                  })}
+                </select>
+                {filters.language && (
+                  <select
+                    aria-label="Language track type"
+                    value={filters.languageKind || ""}
+                    onChange={(e) => handleLanguageKindSelect(e.target.value)}
+                    className="h-7 px-2 rounded-chip border border-border bg-surface text-xs text-text focus:outline-none focus:border-accent"
+                  >
+                    <option value="">Any Track</option>
+                    <option value="original">Original</option>
+                    <option value="audio">Audio / Dubbed</option>
+                    <option value="subtitle">Subtitles</option>
+                  </select>
+                )}
+              </div>
+            </>
+          )}
 
           {/* Reset Filters button if any active */}
           {activeCount > 0 && (
@@ -301,21 +364,24 @@ export function FilterBar({
                 Language
               </span>
               <div className="flex flex-wrap gap-1.5">
-                {availableLanguages.map((l) => (
-                  <button
-                    key={l.code}
-                    type="button"
-                    onClick={() => handleLanguageSelect(l.code)}
-                    className={cn(
-                      "px-2.5 py-1 rounded-chip border text-xs font-medium transition-colors",
-                      filters.language === l.code
-                        ? "bg-accent text-accent-ink border-accent font-semibold"
-                        : "bg-surface-2 text-text border-border"
-                    )}
-                  >
-                    {l.label || l.code.toUpperCase()}
-                  </button>
-                ))}
+                {availableLanguages.map((l) => {
+                  const val = l.slug || l.code;
+                  return (
+                    <button
+                      key={val}
+                      type="button"
+                      onClick={() => handleLanguageSelect(val)}
+                      className={cn(
+                        "px-2.5 py-1 rounded-chip border text-xs font-medium transition-colors",
+                        filters.language === val
+                          ? "bg-accent text-accent-ink border-accent font-semibold"
+                          : "bg-surface-2 text-text border-border"
+                      )}
+                    >
+                      {l.label || l.code.toUpperCase()}
+                    </button>
+                  );
+                })}
               </div>
             </div>
 

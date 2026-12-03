@@ -7,6 +7,7 @@ import {
   Sparkles,
   Compass,
   Clock,
+  Globe,
   RefreshCw,
   X,
   ArrowRight,
@@ -29,9 +30,17 @@ export interface DecisionStripMoodOption {
   count: number;
 }
 
+export interface DecisionStripLanguageOption {
+  slug?: string;
+  code: string;
+  name?: string;
+  count: number;
+}
+
 interface DecisionStripProps {
   candidates?: MediaListItem[];
   moods?: DecisionStripMoodOption[];
+  languages?: DecisionStripLanguageOption[];
   aiEnabled?: boolean;
 }
 
@@ -114,6 +123,7 @@ async function sendFeedback(
 export function DecisionStrip({
   candidates = [],
   moods = [],
+  languages = [],
   aiEnabled = true,
 }: DecisionStripProps) {
   const orderedMoods = useMemo(() => {
@@ -132,6 +142,7 @@ export function DecisionStrip({
     () => orderedMoods[0]?.slug ?? "emotional"
   );
   const [selectedTime, setSelectedTime] = useState<number | "any">("any");
+  const [selectedLanguage, setSelectedLanguage] = useState<string>("");
   const [seenIds, setSeenIds] = useState<Set<string>>(new Set());
   const [currentPick, setCurrentPick] = useState<Pick | null>(null);
   const [emptyNotice, setEmptyNotice] = useState<string | null>(null);
@@ -158,6 +169,7 @@ export function DecisionStrip({
     let mergedCandidates = [...candidates];
     try {
       const params = new URLSearchParams({ mood: effectiveMood, limit: "48" });
+      if (selectedLanguage) params.set("language", selectedLanguage);
       const res = await fetch(`/api/v1/media?${params.toString()}`);
       if (res.ok) {
         const data = (await res.json()) as { items?: MediaListItem[] };
@@ -178,7 +190,8 @@ export function DecisionStrip({
       mergedCandidates,
       effectiveMood,
       selectedTime,
-      seenIds
+      seenIds,
+      selectedLanguage || undefined
     );
 
     if (evaluation.pick) {
@@ -196,13 +209,15 @@ export function DecisionStrip({
     const timeLabel =
       TIMES.find((t) => t.value === selectedTime)?.label ?? `${selectedTime}m`;
     setEmptyNotice(
-      selectedTime === "any"
-        ? `No published titles are tagged with "${moodLabel}" yet.`
-        : `No exact match found for "${moodLabel}" with ${timeLabel.toLowerCase()}.`
+      selectedLanguage
+        ? "No titles matching your selected language are currently available in the WatchPilot catalogue."
+        : selectedTime === "any"
+          ? `No published titles are tagged with "${moodLabel}" yet.`
+          : `No exact match found for "${moodLabel}" with ${timeLabel.toLowerCase()}.`
     );
     setClosestAlt(evaluation.closestAlternative);
     return null;
-  }, [candidates, effectiveMood, activeMoodObj, selectedTime, seenIds]);
+  }, [candidates, effectiveMood, activeMoodObj, selectedTime, selectedLanguage, seenIds]);
 
   // ---------------------------------------------------------------------------
   // AI-powered pick (free-text mode)
@@ -239,6 +254,7 @@ export function DecisionStrip({
           fit_score: number;
           reason: string;
         }[];
+        explanation?: string | null;
         clarifying_question?: string | null;
         meta?: { used_ai: boolean };
       };
@@ -257,7 +273,8 @@ export function DecisionStrip({
 
       if (!fresh) {
         setEmptyNotice(
-          "No matching titles found in our catalog for that request. Try broadening your mood, genre, year, or runtime."
+          data.explanation ||
+            "No matching titles found in our catalog for that request. Try broadening your mood, genre, language, year, or runtime."
         );
         return null;
       }
@@ -525,6 +542,39 @@ export function DecisionStrip({
               ))}
             </div>
           </div>
+
+          {/* Language Selector */}
+          {languages.length > 0 && (
+            <div className="flex items-center gap-2 sm:ml-2">
+              <label
+                htmlFor="decision-strip-language"
+                className="flex items-center gap-1.5 font-medium text-muted"
+              >
+                <Globe className="w-3.5 h-3.5 text-cue" />
+                <span>Language:</span>
+              </label>
+              <select
+                id="decision-strip-language"
+                value={selectedLanguage}
+                onChange={(e) => {
+                  setSelectedLanguage(e.target.value);
+                  setEmptyNotice(null);
+                  setClosestAlt(null);
+                }}
+                className="px-2.5 py-1 rounded-chip border border-border bg-surface-2 text-xs text-text focus:outline-none focus:border-accent"
+              >
+                <option value="">Any Language</option>
+                {languages.map((l) => {
+                  const val = l.slug || l.code;
+                  return (
+                    <option key={val} value={val}>
+                      {l.name || l.code.toUpperCase()}
+                    </option>
+                  );
+                })}
+              </select>
+            </div>
+          )}
         </div>
       )}
 

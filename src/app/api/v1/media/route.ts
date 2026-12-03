@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getMediaList } from "@/modules/media/service";
 import { handleApiError } from "@/lib/validation";
 import { MediaTypeSchema } from "@/adapters/metadata/interface";
+import { LanguageKind } from "@/modules/media/language-helpers";
 
 export async function GET(req: NextRequest) {
   try {
@@ -10,14 +11,22 @@ export async function GET(req: NextRequest) {
     const rawType = searchParams.get("type");
     const typeParsed = rawType ? MediaTypeSchema.safeParse(rawType) : null;
 
+    const rawKind = searchParams.get("languageKind");
+    const languageKind: LanguageKind | undefined =
+      rawKind === "original" || rawKind === "audio" || rawKind === "subtitle"
+        ? rawKind
+        : undefined;
+    const runtimeParam = searchParams.get("runtimeMax") || searchParams.get("runtime");
+
     const params = {
       type: typeParsed?.success ? typeParsed.data : undefined,
       genre: searchParams.get("genre") || undefined,
       mood: searchParams.get("mood") || undefined,
       language: searchParams.get("language") || undefined,
+      languageKind,
       country: searchParams.get("country") || undefined,
       year: searchParams.get("year") ? parseInt(searchParams.get("year")!, 10) : undefined,
-      runtimeMax: searchParams.get("runtime") ? parseInt(searchParams.get("runtime")!, 10) : undefined,
+      runtimeMax: runtimeParam ? parseInt(runtimeParam, 10) : undefined,
       ratingMin: searchParams.get("rating") ? parseFloat(searchParams.get("rating")!) : undefined,
       provider: searchParams.get("provider") || undefined,
       region: searchParams.get("region") || undefined,

@@ -2,6 +2,7 @@ import { db } from "../../src/lib/db";
 import { logger } from "../../src/lib/logger";
 import { fixtureAdapter } from "../../src/adapters/metadata/fixtures";
 import { importMediaItem } from "../../src/modules/media/import";
+import { STANDARD_LANGUAGES } from "../../src/modules/media/language-helpers";
 
 async function main() {
   logger.info("Initializing database seed...");
@@ -68,6 +69,22 @@ async function main() {
     });
     if (!existing) {
       await db.mood.create({ data: mood });
+    }
+  }
+
+  // 2b. Seed default languages (idempotent; skips if matching slug, name, or code exists)
+  for (const lang of STANDARD_LANGUAGES) {
+    const existing = await db.language.findFirst({
+      where: {
+        OR: [
+          { slug: lang.slug },
+          { name: { equals: lang.name, mode: "insensitive" } },
+          { code: { equals: lang.code, mode: "insensitive" } },
+        ],
+      },
+    });
+    if (!existing) {
+      await db.language.create({ data: lang });
     }
   }
 

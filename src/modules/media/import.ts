@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { logger } from "@/lib/logger";
 import { NormalizedMedia } from "@/adapters/metadata/interface";
 import { normalizeGenreSlug } from "./genre-helpers";
+import { findOrCreateLanguage, normalizeLanguageKind } from "./language-helpers";
 
 interface MoodMapping {
   genre: string;
@@ -120,12 +121,25 @@ export async function importMediaItem(item: NormalizedMedia): Promise<string> {
     }
   }
 
-  // Sync Languages
+  // Sync Languages (idempotent; resolves/links Language records without guessing dubs)
   for (const lang of item.languages) {
+    const cleanCode = lang.code?.trim().toLowerCase();
+    if (!cleanCode) continue;
+    const normalizedKind = normalizeLanguageKind(lang.kind);
+    const langRecord = await findOrCreateLanguage(cleanCode);
+    const canonicalCode = (langRecord.code || cleanCode).toLowerCase();
+
     await db.mediaLanguage.upsert({
-      where: { mediaId_code_kind: { mediaId, code: lang.code, kind: lang.kind } },
-      update: {},
-      create: { mediaId, code: lang.code, kind: lang.kind },
+      where: {
+        mediaId_code_kind: { mediaId, code: canonicalCode, kind: normalizedKind },
+      },
+      update: { languageId: langRecord.id },
+      create: {
+        mediaId,
+        languageId: langRecord.id,
+        code: canonicalCode,
+        kind: normalizedKind,
+      },
     });
   }
 

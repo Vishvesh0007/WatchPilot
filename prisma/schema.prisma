@@ -147,14 +147,25 @@ model MediaAlias {
   @@index([alias])
 }
 
+model Language {
+  id    String          @id @default(cuid())
+  slug  String          @unique
+  name  String          @unique
+  code  String?         @unique
+  media MediaLanguage[]
+}
+
 model MediaLanguage {
-  mediaId String
-  code    String
-  kind    String
-  media   Media  @relation(fields: [mediaId], references: [id], onDelete: Cascade)
+  mediaId    String
+  languageId String?
+  code       String
+  kind       String
+  media      Media     @relation(fields: [mediaId], references: [id], onDelete: Cascade)
+  language   Language? @relation(fields: [languageId], references: [id], onDelete: Cascade)
 
   @@id([mediaId, code, kind])
   @@index([code])
+  @@index([languageId])
 }
 
 model Genre {

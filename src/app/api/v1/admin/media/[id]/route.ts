@@ -10,6 +10,8 @@ import {
   validateMovieDistributionLinks,
 } from "@/modules/media/distribution-links";
 import { validateGenreIds, validateMoodIds } from "@/modules/media/genre-helpers";
+import { normalizeLanguageKind, validateLanguageIds } from "@/modules/media/language-helpers";
+import { invalidateTaxonomyCache } from "@/lib/cache-invalidation";
 import {
   adminMediaStore,
   findExactFixtureMediaById,
@@ -36,15 +38,25 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
         include: {
           genres: { include: { genre: true } },
           moods: { include: { mood: true } },
-          languages: true,
+          languages: { include: { language: true } },
           availability: { include: { provider: true } },
         },
       });
       if (dbRecord) {
+        const langRows = dbRecord.languages ?? [];
         media = {
           ...dbRecord,
           genreIds: dbRecord.genres.map((g) => g.genreId),
           moodIds: dbRecord.moods.map((m) => m.moodId),
+          originalLanguageIds: langRows
+            .filter((l) => normalizeLanguageKind(l.kind) === "original" && l.languageId)
+            .map((l) => l.languageId as string),
+          audioLanguageIds: langRows
+            .filter((l) => normalizeLanguageKind(l.kind) === "audio" && l.languageId)
+            .map((l) => l.languageId as string),
+          subtitleLanguageIds: langRows
+            .filter((l) => normalizeLanguageKind(l.kind) === "subtitle" && l.languageId)
+            .map((l) => l.languageId as string),
           watchNowLink: isMovieType(dbRecord.type) ? (dbRecord.watchNowLink ?? null) : null,
           downloadLink: isMovieType(dbRecord.type) ? (dbRecord.downloadLink ?? null) : null,
           torrentLink: isMovieType(dbRecord.type) ? (dbRecord.torrentLink ?? null) : null,
@@ -237,6 +249,42 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       validatedMoodIds = moodCheck.uniqueIds;
     }
 
+    const hasOriginalLangField = Object.prototype.hasOwnProperty.call(bodyObj, "originalLanguageIds");
+    const hasAudioLangField = Object.prototype.hasOwnProperty.call(bodyObj, "audioLanguageIds");
+    const hasLanguageIdsField = Object.prototype.hasOwnProperty.call(bodyObj, "languageIds");
+    const hasSubtitleLangField = Object.prototype.hasOwnProperty.call(bodyObj, "subtitleLanguageIds");
+
+    const rawOriginalIds = hasOriginalLangField ? data.originalLanguageIds : undefined;
+    const rawAudioIds = hasAudioLangField
+      ? data.audioLanguageIds
+      : hasLanguageIdsField
+        ? data.languageIds
+        : undefined;
+    const rawSubtitleIds = hasSubtitleLangField ? data.subtitleLanguageIds : undefined;
+
+    const allRequestedLangIds = Array.from(
+      new Set([...(rawOriginalIds ?? []), ...(rawAudioIds ?? []), ...(rawSubtitleIds ?? [])])
+    );
+
+    const validatedLangMap = new Map<
+      string,
+      { id: string; slug: string; name: string; code: string | null }
+    >();
+    if (allRequestedLangIds.length > 0 && dbReachable && existingDb) {
+      const langCheck = await validateLanguageIds(allRequestedLangIds);
+      if (!langCheck.valid) {
+        return NextResponse.json(
+          formatApiError("VALIDATION_FAILED", `Invalid language ID(s): ${langCheck.invalidIds.join(", ")}`, [
+            { field: "languageIds", message: "One or more selected languages do not exist." },
+          ]),
+          { status: 400 }
+        );
+      }
+      for (const rec of langCheck.records) {
+        validatedLangMap.set(rec.id, rec);
+      }
+    }
+
     let updatedMedia: Record<string, unknown>;
     if (dbReachable && existingDb) {
       const dbUpdated = await db.$transaction(async (tx) => {
@@ -274,19 +322,66 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
           }
         }
 
+        const replaceLangKind = async (
+          ids: string[] | undefined,
+          deleteKinds: string[],
+          targetKind: "original" | "audio" | "subtitle"
+        ) => {
+          if (ids === undefined) return;
+          await tx.mediaLanguage.deleteMany({
+            where: { mediaId: id, kind: { in: deleteKinds } },
+          });
+          const unique = Array.from(new Set(ids));
+          if (unique.length > 0) {
+            const rows = unique
+              .map((lid) => {
+                const rec = validatedLangMap.get(lid);
+                if (!rec) return null;
+                return {
+                  mediaId: id,
+                  languageId: rec.id,
+                  code: (rec.code || rec.slug).toLowerCase(),
+                  kind: targetKind,
+                };
+              })
+              .filter((r): r is NonNullable<typeof r> => Boolean(r));
+            if (rows.length > 0) {
+              await tx.mediaLanguage.createMany({
+                data: rows,
+                skipDuplicates: true,
+              });
+            }
+          }
+        };
+
+        await replaceLangKind(rawOriginalIds, ["original"], "original");
+        await replaceLangKind(rawAudioIds, ["audio", "dub"], "audio");
+        await replaceLangKind(rawSubtitleIds, ["subtitle"], "subtitle");
+
         return tx.media.findUniqueOrThrow({
           where: { id },
           include: {
             genres: { include: { genre: true } },
             moods: { include: { mood: true } },
+            languages: { include: { language: true } },
           },
         });
       });
 
+      const updatedLangs = dbUpdated.languages ?? [];
       updatedMedia = {
         ...dbUpdated,
         genreIds: (dbUpdated.genres ?? []).map((g) => g.genreId),
         moodIds: (dbUpdated.moods ?? []).map((m) => m.moodId),
+        originalLanguageIds: updatedLangs
+          .filter((l) => normalizeLanguageKind(l.kind) === "original" && l.languageId)
+          .map((l) => l.languageId as string),
+        audioLanguageIds: updatedLangs
+          .filter((l) => normalizeLanguageKind(l.kind) === "audio" && l.languageId)
+          .map((l) => l.languageId as string),
+        subtitleLanguageIds: updatedLangs
+          .filter((l) => normalizeLanguageKind(l.kind) === "subtitle" && l.languageId)
+          .map((l) => l.languageId as string),
         watchNowLink: isMovieType(dbUpdated.type) ? (dbUpdated.watchNowLink ?? null) : null,
         downloadLink: isMovieType(dbUpdated.type) ? (dbUpdated.downloadLink ?? null) : null,
         torrentLink: isMovieType(dbUpdated.type) ? (dbUpdated.torrentLink ?? null) : null,
@@ -320,9 +415,10 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       },
     });
 
-    await invalidateMediaCache(id);
+    await Promise.all([invalidateMediaCache(id), invalidateTaxonomyCache()]);
     try {
       revalidatePath("/", "layout");
+      revalidatePath("/languages");
       revalidatePath(`/title/${id}`);
     } catch {
       // Ignore outside Next.js request context (e.g. unit tests)
@@ -384,9 +480,10 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
       meta: { title: deletedTitle },
     });
 
-    await invalidateMediaCache(id);
+    await Promise.all([invalidateMediaCache(id), invalidateTaxonomyCache()]);
     try {
       revalidatePath("/", "layout");
+      revalidatePath("/languages");
       revalidatePath(`/title/${id}`);
     } catch {
       // Ignore outside Next.js request context (e.g. unit tests)

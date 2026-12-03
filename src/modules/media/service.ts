@@ -8,6 +8,11 @@ import { GroupedAvailability, AvailabilityItem } from "@/adapters/availability/i
 import moodMappingsData from "../../../prisma/seed/fixtures/mood-mappings.json";
 import { adminMediaStore } from "./admin-store";
 import { isMovieType } from "./distribution-links";
+import {
+  LanguageKind,
+  normalizeLanguageKind,
+  resolveLanguageMeta,
+} from "./language-helpers";
 
 const moodMap = new Map<string, string[]>();
 for (const m of moodMappingsData.mappings) {
@@ -30,6 +35,7 @@ export interface MediaFilterParams {
   genre?: string;
   mood?: string;
   language?: string;
+  languageKind?: LanguageKind;
   country?: string;
   year?: number;
   runtimeMax?: number;
@@ -59,6 +65,12 @@ export interface MediaListItem {
   genres: string[];
   moods: string[];
   languages: string[];
+  languageDetails?: {
+    code: string;
+    slug: string;
+    name: string;
+    kind: LanguageKind;
+  }[];
   availability: {
     provider: string;
     type: string;
@@ -84,7 +96,7 @@ export type SearchResult = MediaListResult;
 export interface TaxonomiesResult {
   genres: { slug: string; name: string; count: number }[];
   moods: { slug: string; name: string; count: number }[];
-  languages: { code: string; count: number }[];
+  languages: { slug: string; code: string; name: string; count: number }[];
 }
 
 export async function getMediaList(params: MediaFilterParams = {}): Promise<MediaListResult> {
@@ -120,7 +132,35 @@ export async function getMediaList(params: MediaFilterParams = {}): Promise<Medi
   }
 
   if (params.language) {
-    where.languages = { some: { code: params.language.toLowerCase() } };
+    const langMeta = resolveLanguageMeta(params.language);
+    const rawLower = params.language.toLowerCase().trim();
+    const kindFilter = params.languageKind
+      ? params.languageKind === "audio"
+        ? { in: ["audio", "dub"] }
+        : params.languageKind
+      : undefined;
+
+    where.languages = {
+      some: {
+        ...(kindFilter ? { kind: kindFilter } : {}),
+        OR: [
+          { code: { equals: rawLower, mode: "insensitive" } },
+          { code: { equals: langMeta.code, mode: "insensitive" } },
+          { language: { slug: langMeta.slug } },
+          { language: { slug: rawLower } },
+          { language: { code: { equals: rawLower, mode: "insensitive" } } },
+        ],
+      },
+    };
+  } else if (params.languageKind) {
+    where.languages = {
+      some: {
+        kind:
+          params.languageKind === "audio"
+            ? { in: ["audio", "dub"] }
+            : params.languageKind,
+      },
+    };
   }
 
   if (params.region || params.provider) {
@@ -148,39 +188,53 @@ export async function getMediaList(params: MediaFilterParams = {}): Promise<Medi
         include: {
           genres: { include: { genre: true } },
           moods: { include: { mood: true } },
-          languages: true,
+          languages: { include: { language: true } },
           availability: { include: { provider: true } },
         },
       }),
     ]);
 
-    const items: MediaListItem[] = records.map((m) => ({
-      id: m.id,
-      type: m.type,
-      title: m.title,
-      originalTitle: m.originalTitle,
-      synopsis: m.synopsis,
-      releaseDate: m.releaseDate,
-      runtimeMinutes: m.runtimeMinutes,
-      originCountry: m.originCountry,
-      rating: m.rating,
-      ratingCount: m.ratingCount,
-      popularity: m.popularity,
-      posterUrl: m.posterUrl,
-      backdropUrl: m.backdropUrl,
-      watchNowLink: isMovieType(m.type) ? (m.watchNowLink ?? null) : null,
-      genres: m.genres.map((g) => g.genre.name),
-      moods: m.moods.map((md) => md.mood.name),
-      languages: m.languages.map((l) => l.code),
-      availability: m.availability.map((av) => ({
-        provider: av.provider.name,
-        type: av.type,
-        region: av.region,
-        url: av.url,
-        price: av.price ? Number(av.price) : null,
-        currency: av.currency,
-      })),
-    }));
+    const items: MediaListItem[] = records.map((m) => {
+      const langRows = m.languages ?? [];
+      const languageDetails = langRows.map((l) => {
+        const fallbackMeta = resolveLanguageMeta(l.code);
+        return {
+          code: (l.language?.code || l.code || fallbackMeta.code).toLowerCase(),
+          slug: l.language?.slug || fallbackMeta.slug,
+          name: l.language?.name || fallbackMeta.name,
+          kind: normalizeLanguageKind(l.kind),
+        };
+      });
+
+      return {
+        id: m.id,
+        type: m.type,
+        title: m.title,
+        originalTitle: m.originalTitle,
+        synopsis: m.synopsis,
+        releaseDate: m.releaseDate,
+        runtimeMinutes: m.runtimeMinutes,
+        originCountry: m.originCountry,
+        rating: m.rating,
+        ratingCount: m.ratingCount,
+        popularity: m.popularity,
+        posterUrl: m.posterUrl,
+        backdropUrl: m.backdropUrl,
+        watchNowLink: isMovieType(m.type) ? (m.watchNowLink ?? null) : null,
+        genres: m.genres.map((g) => g.genre.name),
+        moods: m.moods.map((md) => md.mood.name),
+        languages: Array.from(new Set(langRows.map((l) => l.code))),
+        languageDetails,
+        availability: m.availability.map((av) => ({
+          provider: av.provider.name,
+          type: av.type,
+          region: av.region,
+          url: av.url,
+          price: av.price ? Number(av.price) : null,
+          currency: av.currency,
+        })),
+      };
+    });
 
     const result = {
       items,
@@ -466,7 +520,7 @@ export async function getTaxonomies(): Promise<TaxonomiesResult> {
   if (cached) return cached;
 
   try {
-    const [genres, moods, languages] = await Promise.all([
+    const [genres, moods, dbLanguages] = await Promise.all([
       db.genre.findMany({
         include: { _count: { select: { media: true } } },
         orderBy: { name: "asc" },
@@ -475,17 +529,53 @@ export async function getTaxonomies(): Promise<TaxonomiesResult> {
         include: { _count: { select: { media: true } } },
         orderBy: { name: "asc" },
       }),
-      db.mediaLanguage.groupBy({
+      db.language?.findMany
+        ? db.language.findMany({
+            include: {
+              media: {
+                where: { media: { hidden: false } },
+                select: { mediaId: true },
+              },
+            },
+            orderBy: { name: "asc" },
+          })
+        : Promise.resolve(null),
+    ]);
+
+    let languages: { slug: string; code: string; name: string; count: number }[] = [];
+    if (Array.isArray(dbLanguages)) {
+      languages = dbLanguages
+        .map((l) => {
+          const distinctMediaIds = new Set(l.media.map((m) => m.mediaId));
+          return {
+            slug: l.slug,
+            code: (l.code || l.slug).toLowerCase(),
+            name: l.name,
+            count: distinctMediaIds.size,
+          };
+        })
+        .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+    } else {
+      const grouped = await db.mediaLanguage.groupBy({
         by: ["code"],
         _count: { mediaId: true },
         orderBy: { _count: { mediaId: "desc" } },
-      }),
-    ]);
+      });
+      languages = grouped.map((l) => {
+        const meta = resolveLanguageMeta(l.code);
+        return {
+          slug: meta.slug,
+          code: l.code.toLowerCase(),
+          name: meta.name,
+          count: l._count.mediaId,
+        };
+      });
+    }
 
     const result = {
       genres: genres.map((g) => ({ slug: g.slug, name: g.name, count: g._count.media })),
       moods: moods.map((m) => ({ slug: m.slug, name: m.name, count: m._count.media })),
-      languages: languages.map((l) => ({ code: l.code, count: l._count.mediaId })),
+      languages,
     };
 
     await cache.set(cacheKey, result, CACHE_TTLS.TAXONOMY, true);
@@ -515,9 +605,9 @@ export async function getTaxonomies(): Promise<TaxonomiesResult> {
         { slug: "tense", name: "Tense", count: 6 },
       ],
       languages: [
-        { code: "ja", count: 5 },
-        { code: "en", count: 8 },
-        { code: "hi", count: 6 },
+        { slug: "japanese", code: "ja", name: "Japanese", count: 5 },
+        { slug: "english", code: "en", name: "English", count: 8 },
+        { slug: "hindi", code: "hi", name: "Hindi", count: 6 },
       ],
     };
   }
@@ -560,15 +650,16 @@ export async function getMediaById(id: string): Promise<MediaListItem | null> {
   try {
     const m = await db.media.findUnique({
       where: { id },
-      include: {
-        genres: { include: { genre: true } },
-        moods: { include: { mood: true } },
-        languages: true,
-        availability: { include: { provider: true } },
-      },
-    });
+        include: {
+          genres: { include: { genre: true } },
+          moods: { include: { mood: true } },
+          languages: { include: { language: true } },
+          availability: { include: { provider: true } },
+        },
+      });
 
     if (m) {
+      const langRows = m.languages ?? [];
       const item: MediaListItem = {
         id: m.id,
         type: m.type,
@@ -585,7 +676,16 @@ export async function getMediaById(id: string): Promise<MediaListItem | null> {
         backdropUrl: m.backdropUrl,
         genres: m.genres.map((g) => g.genre.name),
         moods: m.moods.map((md) => md.mood.name),
-        languages: m.languages.map((l) => l.code),
+        languages: Array.from(new Set(langRows.map((l) => l.code))),
+        languageDetails: langRows.map((l) => {
+          const fallbackMeta = resolveLanguageMeta(l.code);
+          return {
+            code: (l.language?.code || l.code || fallbackMeta.code).toLowerCase(),
+            slug: l.language?.slug || fallbackMeta.slug,
+            name: l.language?.name || fallbackMeta.name,
+            kind: normalizeLanguageKind(l.kind),
+          };
+        }),
         availability: m.availability.map((av) => ({
           provider: av.provider.name,
           type: av.type,

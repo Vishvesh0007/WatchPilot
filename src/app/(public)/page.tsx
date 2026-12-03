@@ -24,7 +24,11 @@ export default async function HomePage() {
         <TrendingStrip items={trendingRes.items} />
 
         {/* Decision Strip */}
-        <DecisionStrip candidates={catalogRes.items} moods={taxonomies.moods} />
+        <DecisionStrip
+          candidates={catalogRes.items}
+          moods={taxonomies.moods}
+          languages={taxonomies.languages}
+        />
 
         {/* Main Catalog Explorer (DiscoveryRail + Grid + Sort + Density + Filters) */}
         <CatalogExplorer

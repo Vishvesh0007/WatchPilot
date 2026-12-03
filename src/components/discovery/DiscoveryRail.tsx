@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { Search, Compass, Globe, Sparkles, X, ChevronRight, Menu } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { getLanguageDisplayName } from "@/modules/media/language-utils";
 
 export interface TaxonomyItem {
   slug?: string;
@@ -43,7 +44,11 @@ export function DiscoveryRail({
   );
 
   const filteredLanguages = languages.filter(
-    (l) => !term || (l.code || "").toLowerCase().includes(term)
+    (l) =>
+      !term ||
+      (l.name || "").toLowerCase().includes(term) ||
+      (l.slug || "").toLowerCase().includes(term) ||
+      (l.code || "").toLowerCase().includes(term)
   );
 
   const filteredMoods = moods.filter(
@@ -128,50 +133,65 @@ export function DiscoveryRail({
       {/* Languages Section */}
       <div className="flex flex-col gap-2">
         <div className="flex items-center justify-between text-muted font-semibold text-[11px] uppercase tracking-wider px-1">
-          <span className="flex items-center gap-1.5">
+          <Link href="/languages" className="flex items-center gap-1.5 hover:text-text transition-colors">
             <Globe className="w-3.5 h-3.5 text-cue" />
             <span>Languages</span>
-          </span>
+          </Link>
           <span className="text-[10px] tabular-nums font-normal">{filteredLanguages.length}</span>
         </div>
 
-        <div className="flex flex-col gap-0.5 max-h-40 overflow-y-auto pr-1">
-          {filteredLanguages.map((l) => {
-            const code = l.code || "";
-            const isSelected = activeLanguage === code;
+        {filteredLanguages.length === 0 ? (
+          <p className="px-2.5 py-1.5 text-[11px] text-muted">
+            {languages.length === 0 ? "No languages available yet." : "No matching languages."}
+          </p>
+        ) : (
+          <div className="flex flex-col gap-0.5 max-h-48 overflow-y-auto pr-1">
+            {filteredLanguages.map((l) => {
+              const identifier = l.slug || l.code || "";
+              const isSelected =
+                activeLanguage === identifier ||
+                (Boolean(l.code) && activeLanguage === l.code) ||
+                (Boolean(l.slug) && activeLanguage === l.slug);
 
-            const codeLabels: Record<string, string> = {
-              en: "English",
-              ja: "Japanese",
-              hi: "Hindi",
-              ko: "Korean",
-              fr: "French",
-              es: "Spanish",
-            };
+              const label = l.name || getLanguageDisplayName(l.code || identifier);
 
-            const label = codeLabels[code.toLowerCase()] || code.toUpperCase();
-
-            return (
-              <button
-                key={code}
-                type="button"
-                onClick={() => {
-                  if (onLanguageSelect) onLanguageSelect(code);
-                  setMobileOpen(false);
-                }}
-                className={cn(
-                  "flex items-center justify-between px-2.5 py-1.5 rounded-ctl text-left transition-colors",
-                  isSelected
-                    ? "bg-cue/15 text-cue font-semibold border border-cue/25"
-                    : "text-text hover:bg-surface-2"
-                )}
-              >
-                <span className="truncate">{label}</span>
-                <span className="text-[10px] text-muted tabular-nums ml-2">{l.count}</span>
-              </button>
-            );
-          })}
-        </div>
+              return onLanguageSelect ? (
+                <button
+                  key={identifier || label}
+                  type="button"
+                  onClick={() => {
+                    onLanguageSelect(identifier);
+                    setMobileOpen(false);
+                  }}
+                  className={cn(
+                    "flex items-center justify-between px-2.5 py-1.5 rounded-ctl text-left transition-colors",
+                    isSelected
+                      ? "bg-cue/15 text-cue font-semibold border border-cue/25"
+                      : "text-text hover:bg-surface-2"
+                  )}
+                >
+                  <span className="truncate">{label}</span>
+                  <span className="text-[10px] text-muted tabular-nums ml-2">{l.count}</span>
+                </button>
+              ) : (
+                <Link
+                  key={identifier || label}
+                  href={`/language/${identifier}`}
+                  onClick={() => setMobileOpen(false)}
+                  className={cn(
+                    "flex items-center justify-between px-2.5 py-1.5 rounded-ctl text-left transition-colors",
+                    isSelected
+                      ? "bg-cue/15 text-cue font-semibold border border-cue/25"
+                      : "text-text hover:bg-surface-2"
+                  )}
+                >
+                  <span className="truncate">{label}</span>
+                  <span className="text-[10px] text-muted tabular-nums ml-2">{l.count}</span>
+                </Link>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* Browse By Moods Section */}

@@ -54,14 +54,30 @@ export function evaluateMoodPick(
   candidates: MediaListItem[],
   selectedMood: string,
   selectedTime: number | "any",
-  seenIds: Set<string> = new Set()
+  seenIds: Set<string> = new Set(),
+  selectedLanguage?: string
 ): MoodPickEvaluation {
   const moodMatches = candidates.filter((item) => mediaMatchesMood(item, selectedMood));
 
+  const languageMatched = selectedLanguage
+    ? moodMatches.filter((item) => {
+        const target = selectedLanguage.toLowerCase().trim();
+        if (item.languageDetails && item.languageDetails.length > 0) {
+          return item.languageDetails.some(
+            (ld) =>
+              ld.slug.toLowerCase() === target ||
+              ld.code.toLowerCase() === target ||
+              ld.name.toLowerCase() === target
+          );
+        }
+        return item.languages.some((code) => code.toLowerCase() === target);
+      })
+    : moodMatches;
+
   const runtimeMatched =
     selectedTime === "any"
-      ? moodMatches
-      : moodMatches.filter(
+      ? languageMatched
+      : languageMatched.filter(
           (item) =>
             typeof item.runtimeMinutes === "number" &&
             item.runtimeMinutes > 0 &&

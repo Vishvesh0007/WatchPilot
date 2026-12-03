@@ -9,6 +9,7 @@ import {
   X,
   Smile,
   Compass,
+  Globe,
   Edit2,
   Search,
   AlertCircle,
@@ -18,13 +19,15 @@ interface TaxonomyItem {
   id: string;
   name: string;
   slug: string;
+  code?: string | null;
   count: number;
 }
 
 export default function AdminTaxonomyPage() {
-  const [activeTab, setActiveTab] = useState<"genres" | "moods">("genres");
+  const [activeTab, setActiveTab] = useState<"genres" | "moods" | "languages">("genres");
   const [genres, setGenres] = useState<TaxonomyItem[]>([]);
   const [moods, setMoods] = useState<TaxonomyItem[]>([]);
+  const [languages, setLanguages] = useState<TaxonomyItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
 
@@ -33,6 +36,7 @@ export default function AdminTaxonomyPage() {
   const [editingItem, setEditingItem] = useState<TaxonomyItem | null>(null);
   const [formName, setFormName] = useState("");
   const [formSlug, setFormSlug] = useState("");
+  const [formCode, setFormCode] = useState("");
   const [slugTouched, setSlugTouched] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -58,6 +62,7 @@ export default function AdminTaxonomyPage() {
       const data = await res.json();
       setGenres(data.genres || []);
       setMoods(data.moods || []);
+      setLanguages(data.languages || []);
     } catch (err) {
       setErrorBanner(err instanceof Error ? err.message : "Could not load taxonomies");
     } finally {
@@ -69,10 +74,16 @@ export default function AdminTaxonomyPage() {
     loadData();
   }, [loadData]);
 
+  const currentType =
+    activeTab === "genres" ? "genre" : activeTab === "moods" ? "mood" : "language";
+  const currentSingularLabel =
+    activeTab === "genres" ? "Genre" : activeTab === "moods" ? "Mood" : "Language";
+
   const openAddModal = () => {
     setEditingItem(null);
     setFormName("");
     setFormSlug("");
+    setFormCode("");
     setSlugTouched(false);
     setFormError(null);
     setModalOpen(true);
@@ -82,6 +93,7 @@ export default function AdminTaxonomyPage() {
     setEditingItem(item);
     setFormName(item.name);
     setFormSlug(item.slug);
+    setFormCode(item.code || "");
     setSlugTouched(true);
     setFormError(null);
     setModalOpen(true);
@@ -100,7 +112,7 @@ export default function AdminTaxonomyPage() {
     setFormError(null);
 
     try {
-      const type = activeTab === "genres" ? "genre" : "mood";
+      const type = currentType;
       const isEdit = Boolean(editingItem);
       const res = await fetch("/api/v1/admin/taxonomy", {
         method: isEdit ? "PATCH" : "POST",
@@ -110,6 +122,7 @@ export default function AdminTaxonomyPage() {
           ...(isEdit && editingItem ? { id: editingItem.id } : {}),
           name: formName.trim(),
           slug: formSlug.trim(),
+          ...(type === "language" && formCode.trim() ? { code: formCode.trim() } : {}),
         }),
       });
 
@@ -127,6 +140,7 @@ export default function AdminTaxonomyPage() {
       setEditingItem(null);
       setFormName("");
       setFormSlug("");
+      setFormCode("");
       await loadData();
       setTimeout(() => setFeedback(null), 3000);
     } catch (err) {
@@ -137,7 +151,7 @@ export default function AdminTaxonomyPage() {
   };
 
   const handleDelete = async (item: TaxonomyItem) => {
-    const type = activeTab === "genres" ? "genre" : "mood";
+    const type = currentType;
     const initialConfirm = confirm(
       item.count > 0
         ? `'${item.name}' is currently assigned to ${item.count} title(s). Deleting it will remove all of those assignments. Continue?`
@@ -164,13 +178,15 @@ export default function AdminTaxonomyPage() {
     }
   };
 
-  const rawList = activeTab === "genres" ? genres : moods;
+  const rawList =
+    activeTab === "genres" ? genres : activeTab === "moods" ? moods : languages;
   const term = searchQuery.trim().toLowerCase();
   const currentList = term
     ? rawList.filter(
         (item) =>
           item.name.toLowerCase().includes(term) ||
-          item.slug.toLowerCase().includes(term)
+          item.slug.toLowerCase().includes(term) ||
+          (item.code || "").toLowerCase().includes(term)
       )
     : rawList;
 
@@ -192,7 +208,7 @@ export default function AdminTaxonomyPage() {
           className="px-3.5 py-2 rounded-ctl bg-accent text-accent-ink font-semibold text-xs flex items-center gap-2 hover:opacity-90 transition-opacity self-start sm:self-auto"
         >
           <Plus className="w-3.5 h-3.5" />
-          <span>Add {activeTab === "genres" ? "Genre" : "Mood"}</span>
+          <span>Add {currentSingularLabel}</span>
         </button>
       </div>
 
@@ -235,6 +251,17 @@ export default function AdminTaxonomyPage() {
             <Smile className="w-3.5 h-3.5" />
             <span>Moods ({moods.length})</span>
           </button>
+          <button
+            onClick={() => setActiveTab("languages")}
+            className={`px-4 py-2 text-xs font-semibold flex items-center gap-1.5 border-b-2 transition-colors ${
+              activeTab === "languages"
+                ? "border-accent text-accent"
+                : "border-transparent text-muted hover:text-text"
+            }`}
+          >
+            <Globe className="w-3.5 h-3.5" />
+            <span>Languages ({languages.length})</span>
+          </button>
         </div>
 
         <div className="relative w-full sm:w-64">
@@ -270,8 +297,7 @@ export default function AdminTaxonomyPage() {
             ) : currentList.length === 0 ? (
               <tr>
                 <td colSpan={4} className="py-8 text-center text-muted">
-                  No {activeTab} found in PostgreSQL. Click &ldquo;Add{" "}
-                  {activeTab === "genres" ? "Genre" : "Mood"}&rdquo; to create one.
+                  No {activeTab} found in PostgreSQL. Click &ldquo;Add {currentSingularLabel}&rdquo; to create one.
                 </td>
               </tr>
             ) : (
@@ -311,7 +337,7 @@ export default function AdminTaxonomyPage() {
           <div className="w-full max-w-sm rounded-dialog border border-border bg-surface p-6 shadow-2xl flex flex-col gap-4">
             <div className="flex items-center justify-between">
               <h3 className="font-display font-bold text-base text-text">
-                {editingItem ? "Edit" : "Add"} {activeTab === "genres" ? "Genre" : "Mood"}
+                {editingItem ? "Edit" : "Add"} {currentSingularLabel}
               </h3>
               <button
                 onClick={() => setModalOpen(false)}
@@ -336,7 +362,13 @@ export default function AdminTaxonomyPage() {
                   required
                   value={formName}
                   onChange={(e) => handleNameChange(e.target.value)}
-                  placeholder={activeTab === "genres" ? "e.g., Science Fiction" : "e.g., Atmospheric"}
+                  placeholder={
+                    activeTab === "genres"
+                      ? "e.g., Science Fiction"
+                      : activeTab === "moods"
+                        ? "e.g., Atmospheric"
+                        : "e.g., Hindi"
+                  }
                   className="w-full px-3 py-2 rounded-ctl bg-surface-2 border border-border text-xs text-text focus:outline-none focus:border-accent"
                 />
               </div>
@@ -351,10 +383,25 @@ export default function AdminTaxonomyPage() {
                     setSlugTouched(true);
                     setFormSlug(e.target.value.toLowerCase());
                   }}
-                  placeholder="e.g., science-fiction"
+                  placeholder={activeTab === "languages" ? "e.g., hindi" : "e.g., science-fiction"}
                   className="w-full px-3 py-2 rounded-ctl bg-surface-2 border border-border text-xs font-mono text-text focus:outline-none focus:border-accent"
                 />
               </div>
+
+              {activeTab === "languages" && (
+                <div>
+                  <label className="block text-xs font-semibold text-text mb-1">
+                    ISO Code <span className="text-muted font-normal">(optional)</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={formCode}
+                    onChange={(e) => setFormCode(e.target.value.toLowerCase())}
+                    placeholder="e.g., hi, en, ja"
+                    className="w-full px-3 py-2 rounded-ctl bg-surface-2 border border-border text-xs font-mono text-text focus:outline-none focus:border-accent"
+                  />
+                </div>
+              )}
 
               <div className="flex justify-end gap-2 mt-2">
                 <button

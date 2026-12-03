@@ -52,14 +52,54 @@ const CONTENT_TYPE_KEYWORDS: Record<string, string[]> = {
 };
 
 const LANGUAGE_KEYWORDS: Record<string, string[]> = {
+  en: ["english"],
+  hi: ["hindi", "bollywood"],
   ja: ["japanese", "japan", "anime"],
   ko: ["korean", "korea", "kdrama", "k-drama"],
-  fr: ["french", "france"],
+  ta: ["tamil", "kollywood"],
+  te: ["telugu", "tollywood"],
+  ml: ["malayalam", "mollywood"],
+  kn: ["kannada"],
+  bn: ["bengali", "bangla"],
+  mr: ["marathi"],
+  pa: ["punjabi"],
   es: ["spanish", "spain", "spanish-language"],
-  hi: ["hindi", "bollywood", "indian"],
-  zh: ["chinese", "mandarin", "cantonese"],
-  en: ["english"],
+  fr: ["french", "france"],
+  de: ["german", "germany"],
+  it: ["italian", "italy"],
+  zh: ["chinese", "cantonese"],
+  cmn: ["mandarin"],
+  ar: ["arabic"],
+  ru: ["russian"],
+  pt: ["portuguese"],
+  tr: ["turkish"],
+  th: ["thai"],
 };
+
+const LANG_NAME_TO_CODE: [string, string][] = [
+  ["english", "en"],
+  ["hindi", "hi"],
+  ["japanese", "ja"],
+  ["korean", "ko"],
+  ["tamil", "ta"],
+  ["telugu", "te"],
+  ["malayalam", "ml"],
+  ["kannada", "kn"],
+  ["bengali", "bn"],
+  ["marathi", "mr"],
+  ["punjabi", "pa"],
+  ["spanish", "es"],
+  ["french", "fr"],
+  ["german", "de"],
+  ["italian", "it"],
+  ["chinese", "zh"],
+  ["mandarin", "cmn"],
+  ["arabic", "ar"],
+  ["russian", "ru"],
+  ["portuguese", "pt"],
+  ["turkish", "tr"],
+  ["thai", "th"],
+];
 
 const RUNTIME_PATTERNS = [
   { re: /under\s+(\d+)\s*(?:min(?:utes?)?|m\b)/i, type: "max" as const },
@@ -120,8 +160,51 @@ export function rulesBasedParse(
     }
   }
 
-  // Languages
-  intent.languages = matchKeywords(lower, LANGUAGE_KEYWORDS);
+  // Languages & track-specific preferences (original, dubbed/audio, subtitles)
+  const audioLangs = new Set<string>();
+  const originalLangs = new Set<string>();
+  const subtitleLangs = new Set<string>();
+
+  for (const [name, code] of LANG_NAME_TO_CODE) {
+    if (
+      new RegExp(`\\b(?:${name}\\s+(?:dubbed|dub|audio)|(?:dubbed|audio)\\s+in\\s+${name})\\b`, "i").test(
+        lower
+      )
+    ) {
+      audioLangs.add(code);
+    }
+    if (
+      new RegExp(`\\b(?:${name}\\s+original|original\\s+${name})\\b`, "i").test(lower)
+    ) {
+      originalLangs.add(code);
+    }
+    if (
+      new RegExp(`\\b(?:${name}\\s+(?:subtitles?|sub|subbed)|(?:subtitles?|subbed)\\s+in\\s+${name})\\b`, "i").test(
+        lower
+      )
+    ) {
+      subtitleLangs.add(code);
+    }
+  }
+
+  intent.audio_languages = Array.from(audioLangs);
+  intent.original_languages = Array.from(originalLangs);
+  intent.subtitle_languages = Array.from(subtitleLangs);
+
+  const trackedSet = new Set([...audioLangs, ...originalLangs, ...subtitleLangs]);
+  const generalLangs = matchKeywords(lower, LANGUAGE_KEYWORDS).filter(
+    (code) => !trackedSet.has(code)
+  );
+  // Don't force Japanese ("ja") solely from the word "anime" if another language (e.g. "Hindi dubbed anime") was specified
+  if (
+    trackedSet.size > 0 &&
+    generalLangs.includes("ja") &&
+    !/\b(japanese|japan)\b/i.test(lower)
+  ) {
+    intent.languages = generalLangs.filter((c) => c !== "ja");
+  } else {
+    intent.languages = generalLangs;
+  }
 
   // Runtime
   for (const { re, type } of RUNTIME_PATTERNS) {
@@ -161,9 +244,23 @@ export function rulesBasedParse(
     }
   }
 
+  const afterYearPattern = /\b(?:after|since)\s+(19[5-9]\d|20[0-2]\d)\b/gi;
+  const currentYear = new Date().getUTCFullYear();
+  for (const m of query.matchAll(afterYearPattern)) {
+    const startYear = parseInt(m[1], 10) + 1;
+    for (let y = startYear; y <= currentYear; y++) {
+      years.add(y);
+    }
+  }
+
   const yearMatches = [...query.matchAll(YEAR_PATTERN)];
   for (const m of yearMatches) {
-    years.add(parseInt(m[1], 10));
+    const parsedYear = parseInt(m[1], 10);
+    const matchStart = m.index ?? 0;
+    const prefix = query.slice(Math.max(0, matchStart - 10), matchStart).toLowerCase();
+    if (!/\b(?:after|since)\s+$/.test(prefix)) {
+      years.add(parsedYear);
+    }
   }
   intent.years = Array.from(years).sort((a, b) => a - b);
 

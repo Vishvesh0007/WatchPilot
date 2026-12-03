@@ -3,6 +3,7 @@ import { MovieDiscoveryIntent } from "@/modules/ai/intent-schema";
 export interface TaxonomyHint {
   slug: string;
   name: string;
+  code?: string | null;
 }
 
 export interface IntentParseContext {
@@ -19,6 +20,8 @@ export interface IntentParseContext {
   availableMoods?: TaxonomyHint[];
   /** Real catalog genres available in PostgreSQL */
   availableGenres?: TaxonomyHint[];
+  /** Real catalog languages available in PostgreSQL */
+  availableLanguages?: TaxonomyHint[];
 }
 
 export interface IntentParseResult {

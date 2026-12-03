@@ -10,6 +10,7 @@ import { applyMemory, MemoryFact } from "@/modules/ai/memory-integrator";
 import { checkRateLimit, checkTokenCap, getClientIdentifier } from "@/modules/ai/cost-caps";
 import { getMediaList, getTaxonomies, MediaListItem } from "@/modules/media/service";
 import { normalizeTaxonomyToken } from "@/modules/discovery/mood-picks";
+import { resolveLanguageMeta } from "@/modules/media/language-helpers";
 
 // ---------------------------------------------------------------------------
 // Request schema
@@ -121,6 +122,11 @@ export async function POST(req: NextRequest) {
     region,
     availableMoods: taxonomies.moods.map((m) => ({ slug: m.slug, name: m.name })),
     availableGenres: taxonomies.genres.map((g) => ({ slug: g.slug, name: g.name })),
+    availableLanguages: taxonomies.languages.map((l) => ({
+      slug: l.slug,
+      code: l.code,
+      name: l.name,
+    })),
   };
 
   // 6. Parse intent (AI or rules-based depending on aiEnabled + adapter)
@@ -164,49 +170,136 @@ export async function POST(req: NextRequest) {
   augmentedIntent.moods = mapToCatalogSlugs(augmentedIntent.moods, taxonomies.moods);
   augmentedIntent.genres = mapToCatalogSlugs(augmentedIntent.genres, taxonomies.genres);
 
+  // Normalize & validate requested language identifiers against PostgreSQL Language records
+  let unsupportedLanguageRequested = false;
+  const mapToCatalogLanguages = (values: string[]): string[] => {
+    if (!values || values.length === 0) return [];
+    if (taxonomies.languages.length === 0) return values;
+    const validSlugs: string[] = [];
+    for (const val of values) {
+      const meta = resolveLanguageMeta(val);
+      const rawLower = val.toLowerCase().trim();
+      const matched = taxonomies.languages.find(
+        (l) =>
+          l.slug.toLowerCase() === meta.slug ||
+          l.slug.toLowerCase() === rawLower ||
+          l.code.toLowerCase() === meta.code ||
+          l.code.toLowerCase() === rawLower ||
+          l.name.toLowerCase() === rawLower
+      );
+      if (matched) {
+        validSlugs.push(matched.slug);
+      } else {
+        unsupportedLanguageRequested = true;
+      }
+    }
+    return Array.from(new Set(validSlugs));
+  };
+
+  const normalizedGeneralLangs = mapToCatalogLanguages(augmentedIntent.languages);
+  const normalizedOriginalLangs = mapToCatalogLanguages(augmentedIntent.original_languages);
+  const normalizedAudioLangs = mapToCatalogLanguages(augmentedIntent.audio_languages);
+  const normalizedSubtitleLangs = mapToCatalogLanguages(augmentedIntent.subtitle_languages);
+
+  const hadRequestedLanguages =
+    augmentedIntent.languages.length > 0 ||
+    augmentedIntent.original_languages.length > 0 ||
+    augmentedIntent.audio_languages.length > 0 ||
+    augmentedIntent.subtitle_languages.length > 0;
+
+  const hasValidLanguageAfterFilter =
+    normalizedGeneralLangs.length > 0 ||
+    normalizedOriginalLangs.length > 0 ||
+    normalizedAudioLangs.length > 0 ||
+    normalizedSubtitleLangs.length > 0;
+
+  augmentedIntent.languages = normalizedGeneralLangs;
+  augmentedIntent.original_languages = normalizedOriginalLangs;
+  augmentedIntent.audio_languages = normalizedAudioLangs;
+  augmentedIntent.subtitle_languages = normalizedSubtitleLangs;
+
   // Only constrain content_types if the query explicitly asked for movies/anime/series
   const explicitContentTypeMentioned = /\b(movie|movies|film|films|anime|series|tv\s*show|tv\s*series|show|shows)\b/i.test(
     query
   );
-  const rankingIntent =
+  let rankingIntent =
     !explicitContentTypeMentioned &&
     augmentedIntent.content_types.length === 1 &&
     augmentedIntent.content_types[0] === "movie"
       ? { ...augmentedIntent, content_types: [] }
-      : augmentedIntent;
+      : { ...augmentedIntent };
 
-  // 8. Clarifying question — only when low confidence AND very short query AND no clear year/mood/genre
+  // Expand general "anime" requests to cover both ANIME_SERIES and ANIME_MOVIE unless movie/series specified
+  if (
+    /\banime\b/i.test(query) &&
+    !/\b(movie|movies|film|films|series|show|shows)\b/i.test(query) &&
+    rankingIntent.content_types.includes("anime_series") &&
+    !rankingIntent.content_types.includes("anime_movie")
+  ) {
+    rankingIntent = {
+      ...rankingIntent,
+      content_types: [...rankingIntent.content_types, "anime_movie"],
+    };
+  }
+
+  // 8. Clarifying question — only when low confidence AND very short query AND no clear year/mood/genre/language
   let clarifyingQuestion: string | undefined;
   const hasExplicitSignals =
     rankingIntent.moods.length > 0 ||
     rankingIntent.genres.length > 0 ||
     rankingIntent.years.length > 0 ||
+    hasValidLanguageAfterFilter ||
     Boolean(rankingIntent.max_runtime_minutes);
 
-  if (rankingIntent.confidence < 0.5 && query.trim().length < 20 && !hasExplicitSignals) {
+  if (
+    !unsupportedLanguageRequested &&
+    rankingIntent.confidence < 0.5 &&
+    query.trim().length < 20 &&
+    !hasExplicitSignals
+  ) {
     clarifyingQuestion =
-      "Could you tell me more — are you in the mood for a movie, anime, or a series, and what vibe or release era do you prefer?";
+      "Could you tell me more — are you in the mood for a movie, anime, or a series, and what vibe or language do you prefer?";
   }
 
-  // 9. Retrieve candidates from PostgreSQL across year, mood, genre, and runtime
+  // 9. Retrieve candidates from PostgreSQL across language, year, mood, genre, and runtime
   const runtimeMax = rankingIntent.max_runtime_minutes ?? undefined;
   const poolQueries: Promise<{ items: MediaListItem[] }>[] = [];
 
-  if (rankingIntent.years.length === 1) {
-    poolQueries.push(getMediaList({ year: rankingIntent.years[0], runtimeMax, limit: 100 }));
-  }
-  for (const moodSlug of rankingIntent.moods.slice(0, 2)) {
-    poolQueries.push(getMediaList({ mood: moodSlug, runtimeMax, limit: 50 }));
-  }
-  for (const genreSlug of rankingIntent.genres.slice(0, 2)) {
-    poolQueries.push(getMediaList({ genre: genreSlug, runtimeMax, limit: 50 }));
-  }
-  if (
-    poolQueries.length === 0 ||
-    rankingIntent.years.length > 1 ||
-    rankingIntent.similar_to.length > 0
-  ) {
-    poolQueries.push(getMediaList({ runtimeMax, limit: 100 }));
+  if (!(hadRequestedLanguages && !hasValidLanguageAfterFilter)) {
+    for (const lang of rankingIntent.languages.slice(0, 3)) {
+      poolQueries.push(getMediaList({ language: lang, runtimeMax, limit: 50 }));
+    }
+    for (const lang of rankingIntent.original_languages.slice(0, 2)) {
+      poolQueries.push(
+        getMediaList({ language: lang, languageKind: "original", runtimeMax, limit: 50 })
+      );
+    }
+    for (const lang of rankingIntent.audio_languages.slice(0, 2)) {
+      poolQueries.push(
+        getMediaList({ language: lang, languageKind: "audio", runtimeMax, limit: 50 })
+      );
+    }
+    for (const lang of rankingIntent.subtitle_languages.slice(0, 2)) {
+      poolQueries.push(
+        getMediaList({ language: lang, languageKind: "subtitle", runtimeMax, limit: 50 })
+      );
+    }
+    if (rankingIntent.years.length === 1) {
+      poolQueries.push(getMediaList({ year: rankingIntent.years[0], runtimeMax, limit: 100 }));
+    }
+    for (const moodSlug of rankingIntent.moods.slice(0, 2)) {
+      poolQueries.push(getMediaList({ mood: moodSlug, runtimeMax, limit: 50 }));
+    }
+    for (const genreSlug of rankingIntent.genres.slice(0, 2)) {
+      poolQueries.push(getMediaList({ genre: genreSlug, runtimeMax, limit: 50 }));
+    }
+    if (
+      poolQueries.length === 0 ||
+      rankingIntent.years.length > 1 ||
+      rankingIntent.similar_to.length > 0
+    ) {
+      poolQueries.push(getMediaList({ runtimeMax, limit: 100 }));
+    }
   }
 
   const poolResponses = await Promise.all(poolQueries);
@@ -220,8 +313,11 @@ export async function POST(req: NextRequest) {
   }
   const candidatePool = Array.from(mergedMap.values());
 
-  // 10. Rank candidates (hard filters: content_types, avoid, years, strict runtime + scoring)
-  let ranked: RankedResult[] = rankCandidates(candidatePool, rankingIntent, limit);
+  // 10. Rank candidates (hard filters: content_types, avoid, years, strict runtime, strict languages + scoring)
+  let ranked: RankedResult[] =
+    hadRequestedLanguages && !hasValidLanguageAfterFilter
+      ? []
+      : rankCandidates(candidatePool, rankingIntent, limit);
 
   // If explicit mood/genre filters were requested, prevent returning totally unrelated items
   if (rankingIntent.moods.length > 0 || rankingIntent.genres.length > 0) {
@@ -311,7 +407,9 @@ export async function POST(req: NextRequest) {
         ? null
         : items.length > 0
           ? `Found ${items.length} title${items.length !== 1 ? "s" : ""} matching your request.`
-          : "No matching titles were found in our catalog for your exact criteria.",
+          : hadRequestedLanguages
+            ? "No titles matching your selected language are currently available in the WatchPilot catalogue."
+            : "No matching titles were found in our catalog for your exact criteria.",
       clarifying_question: clarifyingQuestion ?? null,
       meta: {
         used_ai: usedAI,

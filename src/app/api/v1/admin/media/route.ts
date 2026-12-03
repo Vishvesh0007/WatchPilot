@@ -11,7 +11,9 @@ import {
   validateMovieDistributionLinks,
 } from "@/modules/media/distribution-links";
 import { validateGenreIds, validateMoodIds } from "@/modules/media/genre-helpers";
+import { validateLanguageIds } from "@/modules/media/language-helpers";
 import { adminMediaStore, invalidateMediaCache } from "@/modules/media/admin-store";
+import { invalidateTaxonomyCache } from "@/lib/cache-invalidation";
 
 export const dynamic = "force-dynamic";
 
@@ -42,6 +44,7 @@ export async function GET(request: NextRequest) {
         include: {
           genres: { include: { genre: true } },
           moods: { include: { mood: true } },
+          languages: { include: { language: true } },
           _count: { select: { availability: true } },
         },
       }),
@@ -65,6 +68,7 @@ export async function GET(request: NextRequest) {
           lockedFields: (item.lockedFields as string[]) || [],
           genres: item.genres.map((g) => g.genre.name),
           moods: item.moods.map((m) => m.mood.name),
+          languages: (item.languages ?? []).map((l) => l.language?.name || l.code),
           availabilityCount: item._count.availability,
           updatedAt: item.updatedAt,
         })),
@@ -232,6 +236,33 @@ export async function POST(request: NextRequest) {
     }
   }
 
+  const audioIdsInput = data.audioLanguageIds ?? data.languageIds ?? [];
+  const originalIdsInput = data.originalLanguageIds ?? [];
+  const subtitleIdsInput = data.subtitleLanguageIds ?? [];
+  const allRequestedLangIds = Array.from(
+    new Set([...originalIdsInput, ...audioIdsInput, ...subtitleIdsInput])
+  );
+
+  let validatedLangMap = new Map<string, { id: string; slug: string; name: string; code: string | null }>();
+  if (allRequestedLangIds.length > 0) {
+    try {
+      const langCheck = await validateLanguageIds(allRequestedLangIds);
+      if (!langCheck.valid) {
+        return NextResponse.json(
+          formatApiError("VALIDATION_FAILED", `Invalid language ID(s): ${langCheck.invalidIds.join(", ")}`, [
+            { field: "languageIds", message: "One or more selected languages do not exist." },
+          ]),
+          { status: 400 }
+        );
+      }
+      for (const rec of langCheck.records) {
+        validatedLangMap.set(rec.id, rec);
+      }
+    } catch {
+      // Offline fallback if DB is unreachable
+    }
+  }
+
   let createdMedia: {
     id: string;
     type: string;
@@ -252,6 +283,7 @@ export async function POST(request: NextRequest) {
     lockedFields: unknown;
     genres?: { id: string; name: string; slug: string }[];
     moods?: { id: string; name: string; slug: string }[];
+    languages?: { id: string | null; code: string; kind: string; name: string; slug: string }[];
   };
 
   try {
@@ -298,11 +330,37 @@ export async function POST(request: NextRequest) {
         });
       }
 
+      const languageRows: { mediaId: string; languageId: string; code: string; kind: string }[] = [];
+      const pushLangRows = (ids: string[], kind: "original" | "audio" | "subtitle") => {
+        for (const lid of new Set(ids)) {
+          const langRec = validatedLangMap.get(lid);
+          if (langRec) {
+            languageRows.push({
+              mediaId: created.id,
+              languageId: langRec.id,
+              code: (langRec.code || langRec.slug).toLowerCase(),
+              kind,
+            });
+          }
+        }
+      };
+      pushLangRows(originalIdsInput, "original");
+      pushLangRows(audioIdsInput, "audio");
+      pushLangRows(subtitleIdsInput, "subtitle");
+
+      if (languageRows.length > 0) {
+        await tx.mediaLanguage.createMany({
+          data: languageRows,
+          skipDuplicates: true,
+        });
+      }
+
       const withTaxonomies = await tx.media.findUniqueOrThrow({
         where: { id: created.id },
         include: {
           genres: { include: { genre: true } },
           moods: { include: { mood: true } },
+          languages: { include: { language: true } },
         },
       });
 
@@ -317,6 +375,13 @@ export async function POST(request: NextRequest) {
           id: m.mood.id,
           name: m.mood.name,
           slug: m.mood.slug,
+        })),
+        languages: (withTaxonomies.languages ?? []).map((l) => ({
+          id: l.languageId,
+          code: l.code,
+          kind: l.kind,
+          name: l.language?.name || l.code,
+          slug: l.language?.slug || l.code,
         })),
       };
     });
@@ -368,9 +433,13 @@ export async function POST(request: NextRequest) {
     },
   });
 
-  await invalidateMediaCache(createdMedia.id);
+  await Promise.all([
+    invalidateMediaCache(createdMedia.id),
+    invalidateTaxonomyCache(),
+  ]);
   try {
     revalidatePath("/", "layout");
+    revalidatePath("/languages");
   } catch {
     // Ignore outside Next.js request context (e.g. unit tests)
   }

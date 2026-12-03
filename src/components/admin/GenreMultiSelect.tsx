@@ -1,19 +1,20 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, ChevronDown, Search, Smile, Tags, X } from "lucide-react";
+import { Check, ChevronDown, Globe, Search, Smile, Tags, X } from "lucide-react";
 
 export interface TaxonomyOption {
   id: string;
   name: string;
   slug: string;
+  code?: string | null;
   count?: number;
 }
 
 export type GenreOption = TaxonomyOption;
 
 interface TaxonomyMultiSelectProps {
-  taxonomy?: "genres" | "moods";
+  taxonomy?: "genres" | "moods" | "languages";
   selectedIds: string[];
   onChange: (nextIds: string[]) => void;
   label?: string;
@@ -26,9 +27,10 @@ export function TaxonomyMultiSelect({
   label,
 }: TaxonomyMultiSelectProps) {
   const isMoods = taxonomy === "moods";
-  const singular = isMoods ? "mood" : "genre";
-  const plural = isMoods ? "moods" : "genres";
-  const resolvedLabel = label ?? (isMoods ? "Moods" : "Genres");
+  const isLanguages = taxonomy === "languages";
+  const singular = isMoods ? "mood" : isLanguages ? "language" : "genre";
+  const plural = isMoods ? "moods" : isLanguages ? "languages" : "genres";
+  const resolvedLabel = label ?? (isMoods ? "Moods" : isLanguages ? "Languages" : "Genres");
 
   const [options, setOptions] = useState<TaxonomyOption[]>([]);
   const [loading, setLoading] = useState(true);
@@ -44,7 +46,7 @@ export function TaxonomyMultiSelect({
         const res = await fetch("/api/v1/admin/taxonomy", { cache: "no-store" });
         if (res.ok) {
           const data = await res.json();
-          const list = isMoods ? data.moods : data.genres;
+          const list = isMoods ? data.moods : isLanguages ? data.languages : data.genres;
           if (active) {
             setOptions(Array.isArray(list) ? list : []);
           }
@@ -59,7 +61,7 @@ export function TaxonomyMultiSelect({
     return () => {
       active = false;
     };
-  }, [isMoods]);
+  }, [isMoods, isLanguages]);
 
   useEffect(() => {
     const handleOutside = (e: MouseEvent) => {
@@ -97,7 +99,7 @@ export function TaxonomyMultiSelect({
     }
   };
 
-  const Icon = isMoods ? Smile : Tags;
+  const Icon = isMoods ? Smile : isLanguages ? Globe : Tags;
 
   return (
     <div ref={containerRef} className="relative flex flex-col gap-1.5">
@@ -229,4 +231,8 @@ export function GenreMultiSelect(props: Omit<TaxonomyMultiSelectProps, "taxonomy
 
 export function MoodMultiSelect(props: Omit<TaxonomyMultiSelectProps, "taxonomy">) {
   return <TaxonomyMultiSelect taxonomy="moods" {...props} />;
+}
+
+export function LanguageMultiSelect(props: Omit<TaxonomyMultiSelectProps, "taxonomy">) {
+  return <TaxonomyMultiSelect taxonomy="languages" {...props} />;
 }
