@@ -9,7 +9,7 @@ import {
   isMovieType,
   validateMovieDistributionLinks,
 } from "@/modules/media/distribution-links";
-import { validateGenreIds } from "@/modules/media/genre-helpers";
+import { validateGenreIds, validateMoodIds } from "@/modules/media/genre-helpers";
 import {
   adminMediaStore,
   findExactFixtureMediaById,
@@ -44,6 +44,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
         media = {
           ...dbRecord,
           genreIds: dbRecord.genres.map((g) => g.genreId),
+          moodIds: dbRecord.moods.map((m) => m.moodId),
           watchNowLink: isMovieType(dbRecord.type) ? (dbRecord.watchNowLink ?? null) : null,
           downloadLink: isMovieType(dbRecord.type) ? (dbRecord.downloadLink ?? null) : null,
           torrentLink: isMovieType(dbRecord.type) ? (dbRecord.torrentLink ?? null) : null,
@@ -221,6 +222,21 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       validatedGenreIds = genreCheck.uniqueIds;
     }
 
+    const hasMoodIdsField = Object.prototype.hasOwnProperty.call(bodyObj, "moodIds");
+    let validatedMoodIds: string[] | undefined;
+    if (hasMoodIdsField && data.moodIds !== undefined && dbReachable && existingDb) {
+      const moodCheck = await validateMoodIds(data.moodIds);
+      if (!moodCheck.valid) {
+        return NextResponse.json(
+          formatApiError("VALIDATION_FAILED", `Invalid mood ID(s): ${moodCheck.invalidIds.join(", ")}`, [
+            { field: "moodIds", message: "One or more selected moods do not exist." },
+          ]),
+          { status: 400 }
+        );
+      }
+      validatedMoodIds = moodCheck.uniqueIds;
+    }
+
     let updatedMedia: Record<string, unknown>;
     if (dbReachable && existingDb) {
       const dbUpdated = await db.$transaction(async (tx) => {
@@ -244,15 +260,33 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
           }
         }
 
+        if (validatedMoodIds !== undefined) {
+          await tx.mediaMood.deleteMany({ where: { mediaId: id } });
+          if (validatedMoodIds.length > 0) {
+            await tx.mediaMood.createMany({
+              data: validatedMoodIds.map((moodId) => ({
+                mediaId: id,
+                moodId,
+                weight: 1.0,
+              })),
+              skipDuplicates: true,
+            });
+          }
+        }
+
         return tx.media.findUniqueOrThrow({
           where: { id },
-          include: { genres: { include: { genre: true } } },
+          include: {
+            genres: { include: { genre: true } },
+            moods: { include: { mood: true } },
+          },
         });
       });
 
       updatedMedia = {
         ...dbUpdated,
-        genreIds: dbUpdated.genres.map((g) => g.genreId),
+        genreIds: (dbUpdated.genres ?? []).map((g) => g.genreId),
+        moodIds: (dbUpdated.moods ?? []).map((m) => m.moodId),
         watchNowLink: isMovieType(dbUpdated.type) ? (dbUpdated.watchNowLink ?? null) : null,
         downloadLink: isMovieType(dbUpdated.type) ? (dbUpdated.downloadLink ?? null) : null,
         torrentLink: isMovieType(dbUpdated.type) ? (dbUpdated.torrentLink ?? null) : null,

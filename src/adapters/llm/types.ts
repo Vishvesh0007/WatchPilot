@@ -1,5 +1,10 @@
 import { MovieDiscoveryIntent } from "@/modules/ai/intent-schema";
 
+export interface TaxonomyHint {
+  slug: string;
+  name: string;
+}
+
 export interface IntentParseContext {
   /** Session-scoped constraints (e.g. mood, time available) */
   session?: {
@@ -10,6 +15,10 @@ export interface IntentParseContext {
   region?: string;
   /** Decayed, merged memory facts already applied */
   memoryHints?: Record<string, unknown>;
+  /** Real catalog moods available in PostgreSQL */
+  availableMoods?: TaxonomyHint[];
+  /** Real catalog genres available in PostgreSQL */
+  availableGenres?: TaxonomyHint[];
 }
 
 export interface IntentParseResult {
@@ -28,6 +37,7 @@ export interface IntentParseResult {
  * by the caller. On failure (timeout, API error, invalid JSON) it should reject.
  */
 export interface LLMAdapter {
+  readonly provider?: "gemini" | "openai" | "noop";
   parseIntent(
     query: string,
     ctx: IntentParseContext

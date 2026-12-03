@@ -22,13 +22,26 @@ const GENRE_KEYWORDS: Record<string, string[]> = {
 };
 
 const MOOD_KEYWORDS: Record<string, string[]> = {
-  emotional: ["emotional", "touching", "tear", "cry", "moving", "heartfelt", "sentimental"],
-  funny: ["funny", "laugh", "humor", "comedy", "silly", "hilarious", "lighthearted"],
-  tense: ["tense", "edge of seat", "gripping", "suspenseful", "nail-biting"],
-  "mind-bending": ["mind-bending", "mindbend", "confusing", "psychological", "complex plot", "twist"],
-  light: ["light", "easy", "relaxing", "calm", "chill", "casual"],
-  inspirational: ["inspire", "motivating", "uplifting", "hopeful", "empowering"],
+  happy: ["happy", "joyful", "cheerful", "upbeat", "good mood", "smile"],
+  "feel-good": ["feel-good", "feel good", "wholesome", "comforting", "positive"],
+  motivational: ["motivational", "motivation", "unmotivated", "motivate", "lazy", "burnout", "discouraged", "pump me up"],
+  inspirational: ["inspire", "inspirational", "inspired", "motivating", "empowering", "courage", "dream"],
+  uplifting: ["uplifting", "uplift", "hopeful", "brighten"],
+  emotional: ["emotional", "touching", "tear", "cry", "moving", "heartfelt", "sentimental", "deeply moving"],
+  funny: ["funny", "laugh", "humor", "comedy", "silly", "hilarious", "lighthearted", "fun"],
+  tense: ["tense", "edge of seat", "gripping", "nail-biting"],
+  "mind-bending": ["mind-bending", "mindbending", "mind-blowing", "mind blowing", "confusing", "psychological", "complex plot", "twist", "brainy"],
+  light: ["light", "lighthearted", "easy", "relaxing", "calm", "chill", "casual", "stress-free"],
+  sad: ["sad", "melancholy", "heartbreak", "tragic", "grief"],
+  romantic: ["romantic", "love story", "date night", "sweet"],
+  peaceful: ["peaceful", "serene", "slow", "meditative", "gentle"],
+  adventurous: ["adventurous", "exciting", "epic", "journey"],
   dark: ["dark", "gritty", "grim", "bleak", "disturbing", "intense"],
+  heartwarming: ["heartwarming", "warm", "cozy", "touching"],
+  nostalgic: ["nostalgic", "classic", "retro", "throwback", "childhood"],
+  thrilling: ["thrilling", "adrenaline", "fast-paced", "action-packed"],
+  suspenseful: ["suspenseful", "suspense", "mystery", "whodunit", "paranoia"],
+  "thought-provoking": ["thought-provoking", "philosophical", "smart", "intellectual", "meaningful"],
 };
 
 const CONTENT_TYPE_KEYWORDS: Record<string, string[]> = {
@@ -127,9 +140,32 @@ export function rulesBasedParse(
     intent.max_runtime_minutes = ctx.session.time_available_minutes;
   }
 
-  // Years
+  // Years (supports explicit years like 1990, ranges "2000 to 2005", and decades "2000s" / "1990s")
+  const years = new Set<number>();
+  const decadePattern = /\b(19[5-9]0|20[0-2]0)s\b/gi;
+  for (const m of query.matchAll(decadePattern)) {
+    const startYear = parseInt(m[1], 10);
+    for (let y = startYear; y <= startYear + 9; y++) {
+      years.add(y);
+    }
+  }
+
+  const rangePattern = /\b(?:between|from)\s+(19[5-9]\d|20[0-2]\d)\s+(?:and|to|-)\s+(19[5-9]\d|20[0-2]\d)\b/gi;
+  for (const m of query.matchAll(rangePattern)) {
+    const a = parseInt(m[1], 10);
+    const b = parseInt(m[2], 10);
+    const min = Math.min(a, b);
+    const max = Math.min(Math.max(a, b), min + 30);
+    for (let y = min; y <= max; y++) {
+      years.add(y);
+    }
+  }
+
   const yearMatches = [...query.matchAll(YEAR_PATTERN)];
-  intent.years = yearMatches.map((m) => parseInt(m[1], 10));
+  for (const m of yearMatches) {
+    years.add(parseInt(m[1], 10));
+  }
+  intent.years = Array.from(years).sort((a, b) => a - b);
 
   // Avoid patterns: "no gore", "no subtitles", "not horror"
   const avoidMatch = lower.match(/\b(?:no|not|avoid|without)\s+([\w\s-]+?)(?:\s+(?:and|or|,)|$)/gi);
@@ -149,6 +185,7 @@ export function rulesBasedParse(
     intent.genres.length +
     intent.moods.length +
     (intent.max_runtime_minutes ? 1 : 0) +
+    (intent.years.length > 0 ? 1 : 0) +
     intent.languages.length;
   intent.confidence = Math.min(0.85, 0.35 + signals * 0.1);
 

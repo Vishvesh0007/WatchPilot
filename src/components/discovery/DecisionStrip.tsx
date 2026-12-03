@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useCallback } from "react";
+import { useState, useRef, useCallback, useMemo } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import {
@@ -16,14 +16,22 @@ import {
   AlertCircle,
 } from "lucide-react";
 import { MediaListItem } from "@/modules/media/service";
+import { evaluateMoodPick, MoodPickResult } from "@/modules/discovery/mood-picks";
 import { cn } from "@/lib/utils";
 
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
 
+export interface DecisionStripMoodOption {
+  slug: string;
+  name: string;
+  count: number;
+}
+
 interface DecisionStripProps {
   candidates?: MediaListItem[];
+  moods?: DecisionStripMoodOption[];
   aiEnabled?: boolean;
 }
 
@@ -33,6 +41,7 @@ interface Pick {
   fitScore: number;
   topFeatures?: [string, string?];
   usedAI?: boolean;
+  isExactMatch?: boolean;
 }
 
 type FeedbackAction =
@@ -47,13 +56,24 @@ type FeedbackAction =
 // Constants
 // ---------------------------------------------------------------------------
 
-const MOODS = [
-  { slug: "emotional", label: "Emotional" },
-  { slug: "funny", label: "Funny" },
-  { slug: "tense", label: "Tense" },
-  { slug: "mind-bending", label: "Mind-Bending" },
-  { slug: "light", label: "Lighthearted" },
-  { slug: "inspirational", label: "Inspirational" },
+const FALLBACK_MOODS: DecisionStripMoodOption[] = [
+  { slug: "happy", name: "Happy", count: 0 },
+  { slug: "feel-good", name: "Feel-Good", count: 0 },
+  { slug: "motivational", name: "Motivational", count: 0 },
+  { slug: "emotional", name: "Emotional", count: 0 },
+  { slug: "funny", name: "Funny", count: 0 },
+  { slug: "tense", name: "Tense", count: 0 },
+  { slug: "mind-bending", name: "Mind-Bending", count: 0 },
+  { slug: "inspirational", name: "Inspirational", count: 0 },
+];
+
+const AI_SUGGESTIONS = [
+  "I feel happy today",
+  "I need motivation",
+  "Suggest something emotional",
+  "I want a mind-bending thriller",
+  "Find a movie released in 1990",
+  "Suggest a funny movie under 90 minutes",
 ] as const;
 
 const TIMES = [
@@ -93,81 +113,112 @@ async function sendFeedback(
 
 export function DecisionStrip({
   candidates = [],
+  moods = [],
   aiEnabled = true,
 }: DecisionStripProps) {
+  const orderedMoods = useMemo(() => {
+    const source = moods.length > 0 ? moods : FALLBACK_MOODS;
+    const withTitles = source.filter((m) => m.count > 0);
+    const withoutTitles = source.filter((m) => m.count === 0);
+    return [...withTitles, ...withoutTitles];
+  }, [moods]);
+
   // Mode: "moods" (pill UI) | "freetext" (natural language input)
   const [mode, setMode] = useState<"moods" | "freetext">("moods");
   const [freeText, setFreeText] = useState("");
+  const [showAllMoods, setShowAllMoods] = useState(false);
 
-  const [selectedMood, setSelectedMood] = useState<string>("emotional");
-  const [selectedTime, setSelectedTime] = useState<number | "any">(120);
+  const [selectedMood, setSelectedMood] = useState<string>(
+    () => orderedMoods[0]?.slug ?? "emotional"
+  );
+  const [selectedTime, setSelectedTime] = useState<number | "any">("any");
   const [seenIds, setSeenIds] = useState<Set<string>>(new Set());
   const [currentPick, setCurrentPick] = useState<Pick | null>(null);
+  const [emptyNotice, setEmptyNotice] = useState<string | null>(null);
+  const [closestAlt, setClosestAlt] = useState<MoodPickResult | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [clarifyingQuestion, setClarifyingQuestion] = useState<string | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
+  const activeMoodObj =
+    orderedMoods.find((m) => m.slug === selectedMood) ?? orderedMoods[0];
+  const effectiveMood = activeMoodObj?.slug ?? selectedMood;
+
+  const visibleMoods = showAllMoods ? orderedMoods : orderedMoods.slice(0, 8);
+
   // ---------------------------------------------------------------------------
-  // Rules-based pick (offline / pills mode)
+  // Mood-based pick (DB moods + strict runtime + ranker)
   // ---------------------------------------------------------------------------
 
-  const rulesBasedPick = useCallback(() => {
-    const pool = candidates.filter((item) => !seenIds.has(item.id));
-    const activePool = pool.length > 0 ? pool : candidates;
+  const moodBasedPick = useCallback(async (): Promise<Pick | null> => {
+    setEmptyNotice(null);
+    setClosestAlt(null);
 
-    const scored = activePool.map((item) => {
-      let score = 0.5;
-      const reasons: string[] = [];
-
-      if (selectedTime !== "any" && item.runtimeMinutes) {
-        if (item.runtimeMinutes <= selectedTime) {
-          score += 0.25;
-          reasons.push(
-            `runs comfortably under ${selectedTime} minutes (${item.runtimeMinutes}m)`
-          );
-        } else {
-          score -= 0.2;
+    let mergedCandidates = [...candidates];
+    try {
+      const params = new URLSearchParams({ mood: effectiveMood, limit: "48" });
+      const res = await fetch(`/api/v1/media?${params.toString()}`);
+      if (res.ok) {
+        const data = (await res.json()) as { items?: MediaListItem[] };
+        if (Array.isArray(data.items) && data.items.length > 0) {
+          const seenMap = new Map<string, MediaListItem>();
+          for (const item of data.items) seenMap.set(item.id, item);
+          for (const item of candidates) {
+            if (!seenMap.has(item.id)) seenMap.set(item.id, item);
+          }
+          mergedCandidates = Array.from(seenMap.values());
         }
-      } else {
-        reasons.push("flexible runtime");
       }
+    } catch {
+      // Offline / unit test environments use candidates prop directly
+    }
 
-      const itemMoods = item.moods.map((m) => m.toLowerCase());
-      if (itemMoods.some((m) => m.includes(selectedMood))) {
-        score += 0.25;
-        reasons.push(`deeply matches your mood for ${selectedMood} cinema`);
-      } else {
-        reasons.push(
-          `features critically acclaimed narrative craft (${item.rating ? `${item.rating}/10` : "Top Pick"})`
-        );
-      }
+    const evaluation = evaluateMoodPick(
+      mergedCandidates,
+      effectiveMood,
+      selectedTime,
+      seenIds
+    );
 
+    if (evaluation.pick) {
       return {
-        media: item,
-        fitScore: Math.min(0.98, Math.max(0.75, score)),
-        reason: `Selected because it ${reasons.join(" and ")}.`,
-        topFeatures: ["mood match", "runtime fit"] as [string, string?],
+        media: evaluation.pick.media,
+        fitScore: evaluation.pick.fitScore,
+        reason: evaluation.pick.reason,
+        topFeatures: evaluation.pick.topFeatures,
         usedAI: false,
+        isExactMatch: true,
       };
-    });
+    }
 
-    scored.sort((a, b) => b.fitScore - a.fitScore);
-    return scored[0] ?? null;
-  }, [candidates, seenIds, selectedMood, selectedTime]);
+    const moodLabel = activeMoodObj?.name ?? effectiveMood;
+    const timeLabel =
+      TIMES.find((t) => t.value === selectedTime)?.label ?? `${selectedTime}m`;
+    setEmptyNotice(
+      selectedTime === "any"
+        ? `No published titles are tagged with "${moodLabel}" yet.`
+        : `No exact match found for "${moodLabel}" with ${timeLabel.toLowerCase()}.`
+    );
+    setClosestAlt(evaluation.closestAlternative);
+    return null;
+  }, [candidates, effectiveMood, activeMoodObj, selectedTime, seenIds]);
 
   // ---------------------------------------------------------------------------
   // AI-powered pick (free-text mode)
   // ---------------------------------------------------------------------------
 
   const aiFindPick = useCallback(async (query: string): Promise<Pick | null> => {
+    setEmptyNotice(null);
+    setClosestAlt(null);
+
     try {
       const res = await fetch("/api/v1/recommendations/query", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           query,
-          limit: 5,
+          limit: 8,
           session: {
             time_available_minutes: selectedTime !== "any" ? selectedTime : null,
           },
@@ -182,7 +233,7 @@ export function DecisionStrip({
         throw new Error(`API error ${res.status}`);
       }
 
-      const data = await res.json() as {
+      const data = (await res.json()) as {
         items?: {
           media: MediaListItem;
           fit_score: number;
@@ -192,7 +243,7 @@ export function DecisionStrip({
         meta?: { used_ai: boolean };
       };
 
-      if (data.clarifying_question) {
+      if (data.clarifying_question && (!data.items || data.items.length === 0)) {
         setClarifyingQuestion(data.clarifying_question);
         return null;
       }
@@ -200,53 +251,61 @@ export function DecisionStrip({
       setClarifyingQuestion(null);
 
       // Pick the top result not already seen
-      const fresh = (data.items ?? []).find(
-        (item) => !seenIds.has(item.media.id)
-      ) ?? data.items?.[0];
+      const fresh =
+        (data.items ?? []).find((item) => !seenIds.has(item.media.id)) ??
+        data.items?.[0];
 
       if (!fresh) {
-        return rulesBasedPick();
+        setEmptyNotice(
+          "No matching titles found in our catalog for that request. Try broadening your mood, genre, year, or runtime."
+        );
+        return null;
       }
 
       return {
         media: fresh.media,
         reason: fresh.reason,
         fitScore: fresh.fit_score,
-        topFeatures: ["AI match", undefined],
+        topFeatures: [data.meta?.used_ai ? "AI match" : "Smart match", undefined],
         usedAI: data.meta?.used_ai ?? false,
+        isExactMatch: true,
       };
     } catch {
-      // Graceful fallback to rules-based
-      console.warn("[DecisionStrip] AI call failed, falling back to rules-based");
-      return rulesBasedPick();
+      setError("Could not reach the recommendation service. Please try again.");
+      return null;
     }
-  }, [seenIds, selectedTime, rulesBasedPick]);
+  }, [seenIds, selectedTime]);
 
   // ---------------------------------------------------------------------------
   // Main pick handler
   // ---------------------------------------------------------------------------
 
-  const findPick = useCallback(async () => {
-    setIsLoading(true);
-    setError(null);
+  const findPick = useCallback(
+    async (overrideQuery?: string) => {
+      setIsLoading(true);
+      setError(null);
 
-    let pick: Pick | null = null;
+      let pick: Pick | null = null;
+      const queryText = typeof overrideQuery === "string" ? overrideQuery : freeText;
 
-    if (mode === "freetext" && freeText.trim()) {
-      pick = await aiFindPick(freeText.trim());
-    } else {
-      pick = rulesBasedPick();
-    }
+      if (mode === "freetext" && queryText.trim()) {
+        pick = await aiFindPick(queryText.trim());
+      } else {
+        pick = await moodBasedPick();
+      }
 
-    if (pick) {
-      setSeenIds((prev) => new Set(prev).add(pick!.media.id));
-      setCurrentPick(pick);
-      // Fire feedback: clicked
-      sendFeedback(pick.media.id, "clicked");
-    }
+      if (pick) {
+        setSeenIds((prev) => new Set(prev).add(pick!.media.id));
+        setCurrentPick(pick);
+        sendFeedback(pick.media.id, "clicked");
+      } else {
+        setCurrentPick(null);
+      }
 
-    setIsLoading(false);
-  }, [mode, freeText, aiEnabled, aiFindPick, rulesBasedPick]);
+      setIsLoading(false);
+    },
+    [mode, freeText, aiFindPick, moodBasedPick]
+  );
 
   // ---------------------------------------------------------------------------
   // Feedback handlers
@@ -360,17 +419,34 @@ export function DecisionStrip({
               id="ds-freetext"
               ref={textareaRef}
               rows={2}
-              placeholder='e.g. "Something like Interstellar but more emotional and under 2 hours"'
+              placeholder='Tell me how you’re feeling or what you want to watch (e.g. "I feel unmotivated" or "Funny movie from the 2000s under 2 hours")'
               value={freeText}
               onChange={(e) => setFreeText(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === "Enter" && !e.shiftKey) {
                   e.preventDefault();
-                  findPick();
+                  void findPick();
                 }
               }}
               className="flex-1 resize-none rounded-card border border-border bg-surface-2 px-3 py-2 text-sm text-text placeholder:text-muted/60 focus:outline-none focus:ring-2 focus:ring-accent/50 focus:border-accent transition-colors"
             />
+          </div>
+          {/* Quick AI suggestion chips */}
+          <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+            <span className="text-[11px] text-muted mr-0.5">Try:</span>
+            {AI_SUGGESTIONS.map((chip) => (
+              <button
+                key={chip}
+                type="button"
+                onClick={() => {
+                  setFreeText(chip);
+                  void findPick(chip);
+                }}
+                className="px-2.5 py-0.5 rounded-chip border border-border bg-surface-2 text-[11px] text-muted hover:text-text hover:border-accent/50 transition-colors"
+              >
+                {chip}
+              </button>
+            ))}
           </div>
           {clarifyingQuestion && (
             <p aria-live="polite" className="text-xs text-muted flex items-start gap-1.5 p-2 rounded-card bg-surface-2 border border-border">
@@ -391,21 +467,37 @@ export function DecisionStrip({
               <span>I feel:</span>
             </span>
             <div className="flex flex-wrap gap-1.5">
-              {MOODS.map((m) => (
+              {visibleMoods.map((m) => (
                 <button
                   key={m.slug}
                   type="button"
-                  onClick={() => setSelectedMood(m.slug)}
+                  onClick={() => {
+                    setSelectedMood(m.slug);
+                    setEmptyNotice(null);
+                    setClosestAlt(null);
+                  }}
                   className={cn(
-                    "px-2.5 py-1 rounded-chip border text-xs font-medium transition-all duration-150",
-                    selectedMood === m.slug
+                    "px-2.5 py-1 rounded-chip border text-xs font-medium transition-all duration-150 inline-flex items-center gap-1",
+                    effectiveMood === m.slug
                       ? "bg-accent text-accent-ink border-accent font-semibold shadow-sm"
                       : "bg-surface-2 text-text border-border hover:border-accent/50"
                   )}
                 >
-                  {m.label}
+                  <span>{m.name}</span>
+                  {m.count > 0 && (
+                    <span className="text-[10px] opacity-75 tabular-nums">({m.count})</span>
+                  )}
                 </button>
               ))}
+              {orderedMoods.length > 8 && (
+                <button
+                  type="button"
+                  onClick={() => setShowAllMoods((v) => !v)}
+                  className="px-2.5 py-1 rounded-chip border border-dashed border-border text-[11px] text-muted hover:text-text transition-colors"
+                >
+                  {showAllMoods ? "Show fewer" : `+${orderedMoods.length - 8} more`}
+                </button>
+              )}
             </div>
           </div>
 
@@ -441,7 +533,7 @@ export function DecisionStrip({
         <button
           id="decision-strip-find-btn"
           type="button"
-          onClick={findPick}
+          onClick={() => void findPick()}
           disabled={isLoading || (mode === "freetext" && !freeText.trim())}
           className="px-4 py-2 rounded-ctl bg-accent text-accent-ink font-semibold text-xs inline-flex items-center gap-1.5 hover:opacity-95 transition-opacity shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
         >
@@ -465,6 +557,59 @@ export function DecisionStrip({
           </p>
         )}
       </div>
+
+      {/* Empty / Closest Alternative notice */}
+      {!currentPick && emptyNotice && (
+        <div
+          aria-live="polite"
+          className="p-4 rounded-card border border-dashed border-border bg-surface-2/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
+        >
+          <div className="flex flex-col gap-1">
+            <p className="font-medium text-text">{emptyNotice}</p>
+            {closestAlt && (
+              <p className="text-muted">
+                Closest {activeMoodObj?.name ?? effectiveMood} title available is{" "}
+                <strong className="text-text">{closestAlt.media.title}</strong> (
+                {closestAlt.media.runtimeMinutes
+                  ? `${closestAlt.media.runtimeMinutes}m`
+                  : "runtime unspecified"}
+                ).
+              </p>
+            )}
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            {closestAlt && (
+              <button
+                type="button"
+                onClick={() => {
+                  setCurrentPick({
+                    media: closestAlt.media,
+                    reason: closestAlt.reason,
+                    fitScore: closestAlt.fitScore,
+                    topFeatures: closestAlt.topFeatures,
+                    usedAI: false,
+                    isExactMatch: false,
+                  });
+                  setEmptyNotice(null);
+                  setClosestAlt(null);
+                }}
+                className="px-3 py-1.5 rounded-ctl border border-border bg-surface text-text hover:border-accent text-xs font-medium transition-colors"
+              >
+                Show closest alternative
+              </button>
+            )}
+            {mode === "moods" && (
+              <Link
+                href={`/mood/${effectiveMood}`}
+                className="px-3 py-1.5 rounded-ctl bg-surface-3 text-text hover:text-accent text-xs font-medium inline-flex items-center gap-1 transition-colors"
+              >
+                <span>Browse {activeMoodObj?.name ?? effectiveMood}</span>
+                <ArrowRight className="w-3 h-3" />
+              </Link>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Pick card */}
       {currentPick && (
@@ -499,6 +644,12 @@ export function DecisionStrip({
                   <span className="px-2 py-0.5 rounded-chip text-[10px] font-semibold bg-violet-500/15 text-violet-400 border border-violet-500/20 flex items-center gap-1">
                     <Sparkles className="w-2.5 h-2.5" />
                     AI-powered
+                  </span>
+                )}
+
+                {currentPick.isExactMatch === false && (
+                  <span className="px-2 py-0.5 rounded-chip text-[10px] font-semibold bg-amber-500/15 text-amber-400 border border-amber-500/25">
+                    Closest alternative
                   </span>
                 )}
 

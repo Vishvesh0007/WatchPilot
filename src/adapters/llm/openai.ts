@@ -23,6 +23,7 @@ Rules:
 - Output only JSON.`;
 
 export class OpenAILLMAdapter implements LLMAdapter {
+  readonly provider = "openai" as const;
   private apiKey: string;
   private model: string;
   private timeoutMs: number;

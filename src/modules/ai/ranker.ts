@@ -17,19 +17,50 @@ interface RankingWeights {
 }
 
 const DEFAULT_WEIGHTS: RankingWeights = {
-  moodMatch: 0.35,
-  genreMatch: 0.30,
+  moodMatch: 0.42,
+  genreMatch: 0.28,
   runtimeFit: 0.15,
   qualitySignal: 0.15,
   avoidPenalty: 0.5,
 };
+
+function normalizeToken(value: string): string {
+  return value
+    .toLowerCase()
+    .trim()
+    .replace(/&/g, " ")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
+const TOKEN_EQUIVALENTS: Record<string, string[]> = {
+  light: ["light", "lighthearted"],
+  lighthearted: ["lighthearted", "light"],
+  dark: ["dark", "dark-gritty"],
+  "dark-gritty": ["dark-gritty", "dark"],
+  "science-fiction": ["science-fiction", "sci-fi"],
+  "sci-fi": ["sci-fi", "science-fiction"],
+};
+
+function tokenMatches(requested: string, candidateValues: string[]): boolean {
+  const normReq = normalizeToken(requested);
+  const reqRaw = requested.toLowerCase().trim();
+  const equivs = new Set(TOKEN_EQUIVALENTS[normReq] ?? [normReq]);
+
+  return candidateValues.some((val) => {
+    const normVal = normalizeToken(val);
+    if (equivs.has(normVal)) return true;
+    return val.toLowerCase().includes(reqRaw) || normVal.includes(normReq);
+  });
+}
 
 /**
  * Rank a pool of candidates against the parsed intent.
  *
  * Hard filters applied here:
  *  - avoid[] genres/moods/titles → item excluded
- *  - max_runtime_minutes / min_runtime_minutes → item excluded if runtime known and out of range
+ *  - max_runtime_minutes / min_runtime_minutes → item excluded if runtime missing or out of range
+ *  - years[] → item excluded if release year not in requested years
  *  - content_types → item excluded if type not in list (only when list is non-empty)
  *
  * Returns up to `limit` results sorted by descending fitScore.
@@ -47,7 +78,6 @@ export function rankCandidates(
   for (const item of candidates) {
     const itemGenres = item.genres.map((g) => g.toLowerCase());
     const itemMoods = item.moods.map((m) => m.toLowerCase());
-    const itemType = item.type.toLowerCase().replace("_", "-");
 
     // --- Hard filter: content type ---
     if (intent.content_types.length > 0) {
@@ -62,29 +92,35 @@ export function rankCandidates(
     const titleLower = item.title.toLowerCase();
     if (
       avoidSet.size > 0 &&
-      ([...itemGenres, ...itemMoods, titleLower].some((v) =>
-        avoidSet.has(v)
-      ))
+      [...itemGenres, ...itemMoods, titleLower].some((v) => avoidSet.has(v))
     ) {
       continue;
     }
 
-    // --- Hard filter: runtime ---
-    if (
-      intent.max_runtime_minutes !== null &&
-      intent.max_runtime_minutes !== undefined &&
-      item.runtimeMinutes &&
-      item.runtimeMinutes > intent.max_runtime_minutes
-    ) {
-      continue;
+    // --- Hard filter: release year(s) ---
+    if (intent.years && intent.years.length > 0) {
+      if (!item.releaseDate) continue;
+      const itemYear = new Date(item.releaseDate).getUTCFullYear();
+      if (!intent.years.includes(itemYear)) continue;
     }
-    if (
-      intent.min_runtime_minutes !== null &&
-      intent.min_runtime_minutes !== undefined &&
-      item.runtimeMinutes &&
-      item.runtimeMinutes < intent.min_runtime_minutes
-    ) {
-      continue;
+
+    // --- Hard filter: strict runtime compatibility ---
+    if (intent.max_runtime_minutes !== null && intent.max_runtime_minutes !== undefined) {
+      if (
+        typeof item.runtimeMinutes !== "number" ||
+        item.runtimeMinutes <= 0 ||
+        item.runtimeMinutes > intent.max_runtime_minutes
+      ) {
+        continue;
+      }
+    }
+    if (intent.min_runtime_minutes !== null && intent.min_runtime_minutes !== undefined) {
+      if (
+        typeof item.runtimeMinutes !== "number" ||
+        item.runtimeMinutes < intent.min_runtime_minutes
+      ) {
+        continue;
+      }
     }
 
     // --- Scoring ---
@@ -92,9 +128,7 @@ export function rankCandidates(
     const features: { label: string; delta: number }[] = [];
 
     // Mood match
-    const moodHits = intent.moods.filter((m) =>
-      itemMoods.some((im) => im.includes(m.toLowerCase()))
-    );
+    const moodHits = intent.moods.filter((m) => tokenMatches(m, item.moods));
     if (moodHits.length > 0) {
       const moodScore =
         weights.moodMatch * Math.min(1, moodHits.length / Math.max(1, intent.moods.length));
@@ -103,9 +137,7 @@ export function rankCandidates(
     }
 
     // Genre match
-    const genreHits = intent.genres.filter((g) =>
-      itemGenres.some((ig) => ig.includes(g.toLowerCase()))
-    );
+    const genreHits = intent.genres.filter((g) => tokenMatches(g, item.genres));
     if (genreHits.length > 0) {
       const genreScore =
         weights.genreMatch * Math.min(1, genreHits.length / Math.max(1, intent.genres.length));

@@ -4,7 +4,7 @@ import { useState, useEffect, use } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { ArrowLeft, Save, Tv, ExternalLink, Lock, Check, AlertCircle } from "lucide-react";
-import { GenreMultiSelect } from "@/components/admin/GenreMultiSelect";
+import { GenreMultiSelect, MoodMultiSelect } from "@/components/admin/GenreMultiSelect";
 
 interface TitleEditProps {
   params: Promise<{ id: string }>;
@@ -33,6 +33,7 @@ export default function AdminTitleEditPage({ params }: TitleEditProps) {
     hidden: false,
     lockedFields: [] as string[],
     genreIds: [] as string[],
+    moodIds: [] as string[],
   });
 
   const availableLockFields = [
@@ -69,6 +70,13 @@ export default function AdminTitleEditPage({ params }: TitleEditProps) {
             : Array.isArray(m.genres)
               ? m.genres
                   .map((g: { genreId?: string; id?: string }) => g.genreId || g.id)
+                  .filter((val: unknown): val is string => typeof val === "string")
+              : [],
+          moodIds: Array.isArray(m.moodIds)
+            ? m.moodIds
+            : Array.isArray(m.moods)
+              ? m.moods
+                  .map((md: { moodId?: string; id?: string }) => md.moodId || md.id)
                   .filter((val: unknown): val is string => typeof val === "string")
               : [],
         });
@@ -111,6 +119,7 @@ export default function AdminTitleEditPage({ params }: TitleEditProps) {
         hidden: formData.hidden,
         lockedFields: formData.lockedFields,
         genreIds: formData.genreIds,
+        moodIds: formData.moodIds,
       };
 
       if (formData.type === "MOVIE") {
@@ -147,6 +156,7 @@ export default function AdminTitleEditPage({ params }: TitleEditProps) {
           hidden: Boolean(m.hidden),
           lockedFields: Array.isArray(m.lockedFields) ? m.lockedFields : prev.lockedFields,
           genreIds: Array.isArray(m.genreIds) ? m.genreIds : prev.genreIds,
+          moodIds: Array.isArray(m.moodIds) ? m.moodIds : prev.moodIds,
         }));
       }
 
@@ -308,11 +318,15 @@ export default function AdminTitleEditPage({ params }: TitleEditProps) {
               </label>
             </div>
 
-            {/* Genres Assignment */}
-            <div className="p-4 rounded-card border border-border bg-surface">
+            {/* Genres & Moods Assignment */}
+            <div className="p-4 rounded-card border border-border bg-surface flex flex-col gap-4">
               <GenreMultiSelect
                 selectedIds={formData.genreIds}
                 onChange={(genreIds) => setFormData({ ...formData, genreIds })}
+              />
+              <MoodMultiSelect
+                selectedIds={formData.moodIds}
+                onChange={(moodIds) => setFormData({ ...formData, moodIds })}
               />
             </div>
 

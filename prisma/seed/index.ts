@@ -33,24 +33,42 @@ async function main() {
     });
   }
 
-  // 2. Seed default moods
+  // 2. Seed default moods (idempotent; skips if matching slug or name already exists)
   const moods = [
-    { slug: "mind-bending", name: "Mind-Bending" },
+    { slug: "happy", name: "Happy" },
     { slug: "feel-good", name: "Feel-Good" },
-    { slug: "dark-gritty", name: "Dark & Gritty" },
+    { slug: "motivational", name: "Motivational" },
+    { slug: "inspirational", name: "Inspirational" },
+    { slug: "uplifting", name: "Uplifting" },
     { slug: "emotional", name: "Emotional" },
     { slug: "funny", name: "Funny" },
     { slug: "tense", name: "Tense" },
-    { slug: "light", name: "Lighthearted" },
-    { slug: "inspirational", name: "Inspirational" },
+    { slug: "mind-bending", name: "Mind-Bending" },
+    { slug: "lighthearted", name: "Lighthearted" },
+    { slug: "sad", name: "Sad" },
+    { slug: "romantic", name: "Romantic" },
+    { slug: "peaceful", name: "Peaceful" },
+    { slug: "adventurous", name: "Adventurous" },
+    { slug: "dark", name: "Dark" },
+    { slug: "heartwarming", name: "Heartwarming" },
+    { slug: "nostalgic", name: "Nostalgic" },
+    { slug: "thrilling", name: "Thrilling" },
+    { slug: "suspenseful", name: "Suspenseful" },
+    { slug: "thought-provoking", name: "Thought-Provoking" },
   ];
 
   for (const mood of moods) {
-    await db.mood.upsert({
-      where: { slug: mood.slug },
-      update: { name: mood.name },
-      create: mood,
+    const existing = await db.mood.findFirst({
+      where: {
+        OR: [
+          { slug: mood.slug },
+          { name: { equals: mood.name, mode: "insensitive" } },
+        ],
+      },
     });
+    if (!existing) {
+      await db.mood.create({ data: mood });
+    }
   }
 
   // 3. Seed default legal providers and allowlist domains

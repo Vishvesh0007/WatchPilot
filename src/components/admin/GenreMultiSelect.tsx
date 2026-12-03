@@ -1,27 +1,36 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, ChevronDown, Search, Tags, X } from "lucide-react";
+import { Check, ChevronDown, Search, Smile, Tags, X } from "lucide-react";
 
-export interface GenreOption {
+export interface TaxonomyOption {
   id: string;
   name: string;
   slug: string;
   count?: number;
 }
 
-interface GenreMultiSelectProps {
+export type GenreOption = TaxonomyOption;
+
+interface TaxonomyMultiSelectProps {
+  taxonomy?: "genres" | "moods";
   selectedIds: string[];
   onChange: (nextIds: string[]) => void;
   label?: string;
 }
 
-export function GenreMultiSelect({
+export function TaxonomyMultiSelect({
+  taxonomy = "genres",
   selectedIds,
   onChange,
-  label = "Genres",
-}: GenreMultiSelectProps) {
-  const [options, setOptions] = useState<GenreOption[]>([]);
+  label,
+}: TaxonomyMultiSelectProps) {
+  const isMoods = taxonomy === "moods";
+  const singular = isMoods ? "mood" : "genre";
+  const plural = isMoods ? "moods" : "genres";
+  const resolvedLabel = label ?? (isMoods ? "Moods" : "Genres");
+
+  const [options, setOptions] = useState<TaxonomyOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
@@ -29,14 +38,15 @@ export function GenreMultiSelect({
 
   useEffect(() => {
     let active = true;
-    async function loadGenres() {
+    async function loadTaxonomies() {
       setLoading(true);
       try {
         const res = await fetch("/api/v1/admin/taxonomy", { cache: "no-store" });
         if (res.ok) {
           const data = await res.json();
+          const list = isMoods ? data.moods : data.genres;
           if (active) {
-            setOptions(Array.isArray(data.genres) ? data.genres : []);
+            setOptions(Array.isArray(list) ? list : []);
           }
         }
       } catch {
@@ -45,11 +55,11 @@ export function GenreMultiSelect({
         if (active) setLoading(false);
       }
     }
-    loadGenres();
+    loadTaxonomies();
     return () => {
       active = false;
     };
-  }, []);
+  }, [isMoods]);
 
   useEffect(() => {
     const handleOutside = (e: MouseEvent) => {
@@ -62,7 +72,7 @@ export function GenreMultiSelect({
   }, []);
 
   const optionMap = useMemo(() => {
-    const map = new Map<string, GenreOption>();
+    const map = new Map<string, TaxonomyOption>();
     for (const opt of options) map.set(opt.id, opt);
     return map;
   }, [options]);
@@ -73,9 +83,9 @@ export function GenreMultiSelect({
     const term = search.trim().toLowerCase();
     if (!term) return options;
     return options.filter(
-      (g) =>
-        g.name.toLowerCase().includes(term) ||
-        g.slug.toLowerCase().includes(term)
+      (item) =>
+        item.name.toLowerCase().includes(term) ||
+        item.slug.toLowerCase().includes(term)
     );
   }, [options, search]);
 
@@ -87,12 +97,14 @@ export function GenreMultiSelect({
     }
   };
 
+  const Icon = isMoods ? Smile : Tags;
+
   return (
     <div ref={containerRef} className="relative flex flex-col gap-1.5">
       <div className="flex items-center justify-between">
         <label className="text-xs font-semibold text-text flex items-center gap-1.5">
-          <Tags className="w-3.5 h-3.5 text-accent" />
-          <span>{label}</span>
+          <Icon className="w-3.5 h-3.5 text-accent" />
+          <span>{resolvedLabel}</span>
         </label>
         {selectedIds.length > 0 && (
           <button
@@ -109,8 +121,8 @@ export function GenreMultiSelect({
       {selectedIds.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
           {selectedIds.map((id) => {
-            const genre = optionMap.get(id);
-            const display = genre?.name || id;
+            const item = optionMap.get(id);
+            const display = item?.name || id;
             return (
               <span
                 key={id}
@@ -140,10 +152,10 @@ export function GenreMultiSelect({
       >
         <span className="text-muted">
           {loading
-            ? "Loading genres..."
+            ? `Loading ${plural}...`
             : selectedIds.length > 0
-              ? `${selectedIds.length} genre${selectedIds.length === 1 ? "" : "s"} selected`
-              : "Select genres..."}
+              ? `${selectedIds.length} ${selectedIds.length === 1 ? singular : plural} selected`
+              : `Select ${plural}...`}
         </span>
         <ChevronDown className="w-4 h-4 text-muted" />
       </button>
@@ -157,28 +169,28 @@ export function GenreMultiSelect({
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search genres..."
+              placeholder={`Search ${plural}...`}
               className="w-full h-8 pl-8 pr-2.5 rounded-ctl bg-surface-2 border border-border text-xs text-text placeholder:text-faint focus:outline-none focus:border-accent"
             />
           </div>
 
           <div className="max-h-48 overflow-y-auto flex flex-col gap-0.5">
             {loading ? (
-              <div className="py-4 text-center text-xs text-muted">Loading genres...</div>
+              <div className="py-4 text-center text-xs text-muted">Loading {plural}...</div>
             ) : filteredOptions.length === 0 ? (
               <div className="py-4 text-center text-xs text-muted">
                 {options.length === 0
-                  ? "No genres available. Add genres in Admin → Taxonomy first."
-                  : "No matching genres found."}
+                  ? `No ${plural} available. Add ${plural} in Admin → Taxonomy first.`
+                  : `No matching ${plural} found.`}
               </div>
             ) : (
-              filteredOptions.map((g) => {
-                const isSelected = selectedSet.has(g.id);
+              filteredOptions.map((opt) => {
+                const isSelected = selectedSet.has(opt.id);
                 return (
                   <button
-                    key={g.id}
+                    key={opt.id}
                     type="button"
-                    onClick={() => toggleId(g.id)}
+                    onClick={() => toggleId(opt.id)}
                     className={`w-full px-2.5 py-1.5 rounded-ctl text-xs flex items-center justify-between transition-colors ${
                       isSelected
                         ? "bg-accent/15 text-accent font-medium"
@@ -195,10 +207,10 @@ export function GenreMultiSelect({
                       >
                         {isSelected && <Check className="w-3 h-3" />}
                       </span>
-                      <span>{g.name}</span>
+                      <span>{opt.name}</span>
                     </span>
-                    {typeof g.count === "number" && (
-                      <span className="text-[10px] text-muted tabular-nums">{g.count}</span>
+                    {typeof opt.count === "number" && (
+                      <span className="text-[10px] text-muted tabular-nums">{opt.count}</span>
                     )}
                   </button>
                 );
@@ -209,4 +221,12 @@ export function GenreMultiSelect({
       )}
     </div>
   );
+}
+
+export function GenreMultiSelect(props: Omit<TaxonomyMultiSelectProps, "taxonomy">) {
+  return <TaxonomyMultiSelect taxonomy="genres" {...props} />;
+}
+
+export function MoodMultiSelect(props: Omit<TaxonomyMultiSelectProps, "taxonomy">) {
+  return <TaxonomyMultiSelect taxonomy="moods" {...props} />;
 }

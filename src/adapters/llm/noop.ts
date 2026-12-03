@@ -6,6 +6,8 @@ import { rulesBasedParse } from "@/modules/ai/rules-parser";
  * Used when LLM_PROVIDER=noop or as a fallback when the real provider fails.
  */
 export class NoopLLMAdapter implements LLMAdapter {
+  readonly provider = "noop" as const;
+
   async parseIntent(
     query: string,
     ctx: IntentParseContext

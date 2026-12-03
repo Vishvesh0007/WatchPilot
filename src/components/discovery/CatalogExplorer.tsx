@@ -25,6 +25,7 @@ interface CatalogExplorerProps {
   languages: TaxonomyItem[];
   moods?: TaxonomyItem[];
   fixedType?: string;
+  fixedMood?: string;
   title?: string;
 }
 
@@ -35,12 +36,16 @@ export function CatalogExplorer({
   languages,
   moods = [],
   fixedType,
+  fixedMood,
   title = "Explore Catalog",
 }: CatalogExplorerProps) {
   const [items, setItems] = useState<MediaListItem[]>(initialItems);
   const [pagination, setPagination] = useState(initialPagination);
   const [sort, setSort] = useState<"trending" | "recent" | "viewed" | "random">("trending");
-  const [filters, setFilters] = useState<ActiveFilters>(fixedType ? { type: fixedType } : {});
+  const [filters, setFilters] = useState<ActiveFilters>(() => ({
+    ...(fixedType ? { type: fixedType } : {}),
+    ...(fixedMood ? { mood: fixedMood } : {}),
+  }));
   const [density, setDensity] = useState<"comfortable" | "compact">("comfortable");
   const [isLoading, setIsLoading] = useState(false);
   const [surpriseItem, setSurpriseItem] = useState<MediaListItem | null>(null);
@@ -78,7 +83,11 @@ export function CatalogExplorer({
       }
 
       if (currentFilters.genre) queryParams.set("genre", currentFilters.genre);
-      if (currentFilters.mood) queryParams.set("mood", currentFilters.mood);
+      if (fixedMood) {
+        queryParams.set("mood", fixedMood);
+      } else if (currentFilters.mood) {
+        queryParams.set("mood", currentFilters.mood);
+      }
       if (currentFilters.language) queryParams.set("language", currentFilters.language);
       if (currentFilters.year) queryParams.set("year", String(currentFilters.year));
       if (currentFilters.runtimeMax) queryParams.set("runtimeMax", String(currentFilters.runtimeMax));
@@ -102,7 +111,11 @@ export function CatalogExplorer({
   };
 
   const handleFiltersChange = (newFilters: ActiveFilters) => {
-    const merged = fixedType ? { ...newFilters, type: fixedType } : newFilters;
+    const merged: ActiveFilters = {
+      ...newFilters,
+      ...(fixedType ? { type: fixedType } : {}),
+      ...(fixedMood ? { mood: fixedMood } : {}),
+    };
     setFilters(merged);
     fetchItems(1, merged, sort);
   };
@@ -227,6 +240,7 @@ export function CatalogExplorer({
           moods={moods}
           activeGenre={filters.genre}
           activeLanguage={filters.language}
+          activeMood={filters.mood || fixedMood}
           onGenreSelect={handleGenreRailSelect}
           onLanguageSelect={handleLanguageRailSelect}
         />

@@ -34,9 +34,17 @@ export async function parseIntent(
       const result = validateIntent(raw);
 
       if (result.success) {
+        const provider =
+          llmAdapter.provider ??
+          (process.env.LLM_PROVIDER === "openai"
+            ? "openai"
+            : process.env.LLM_PROVIDER === "gemini"
+              ? "gemini"
+              : "noop");
+
         return {
           intent: result.data,
-          usedAI: process.env.LLM_PROVIDER === "openai",
+          usedAI: provider === "gemini" || provider === "openai",
           latencyMs: Date.now() - start,
         };
       }

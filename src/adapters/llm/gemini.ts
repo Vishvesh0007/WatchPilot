@@ -1,28 +1,37 @@
 import { LLMAdapter, IntentParseContext } from "./types";
 
-const SYSTEM_PROMPT = `You are a movie and anime discovery assistant. Your ONLY job is to parse a natural-language viewing request into a structured JSON object. You must return ONLY valid JSON matching this schema (no markdown, no explanation):
+const SYSTEM_PROMPT = `You are a movie, series, and anime discovery intent parser for WatchPilot.
+Your ONLY job is to parse a user's natural-language viewing request into a structured JSON object matching this exact schema (output valid JSON only, no markdown fences, no commentary):
 
 {
-  "content_types": string[],   // e.g. ["movie","anime_movie","tv_series","anime_series"]
-  "genres": string[],          // e.g. ["science-fiction","drama","action","adventure","romance"]
-  "moods": string[],           // e.g. ["emotional","tense","funny","dark","lighthearted"]
-  "similar_to": string[],      // titles explicitly mentioned
+  "content_types": string[],   // allowed: "movie", "anime_movie", "tv_series", "anime_series" (leave [] unless user specifies type)
+  "genres": string[],          // prefer slugs from Available Genres when provided
+  "moods": string[],           // prefer slugs from Available Moods when provided
+  "similar_to": string[],      // ONLY titles explicitly mentioned by the user (never invent titles)
   "max_runtime_minutes": number | null,
   "min_runtime_minutes": number | null,
-  "languages": string[],       // ISO 639-1 codes or full names
-  "years": number[],           // specific years or empty
-  "avoid": string[],           // genres/moods/titles to exclude
-  "tone": string | null,
-  "confidence": number         // 0.0-1.0
+  "languages": string[],       // ISO 639-1 codes e.g. ["en","ja","hi","ko"]
+  "years": number[],           // explicit years or expanded decades/ranges (e.g. "2000s" -> [2000,2001,...,2009], "1990" -> [1990])
+  "avoid": string[],           // genres, moods, or titles to exclude
+  "tone": string | null,       // concise 1-3 word tone or null
+  "confidence": number         // 0.0 to 1.0
 }
 
-Rules:
-- Never invent titles for similar_to; only use what the user explicitly mentions.
-- If the query is vague, lower confidence toward 0.4.
-- Never add fields not in the schema.
-- Output only JSON.`;
+Semantic mapping rules:
+- Map feelings/situations to matching catalog moods:
+  - "happy", "joyful", "good mood" -> ["happy", "feel-good"]
+  - "unmotivated", "need motivation", "burnout", "inspire me" -> ["motivational", "inspirational", "uplifting"]
+  - "cry", "sad", "heartbreaking", "emotional" -> ["emotional", "sad"]
+  - "mind-blowing", "twists", "make me think" -> ["mind-bending", "thought-provoking", "suspenseful"]
+  - "funny and relaxing", "chill", "light" -> ["funny", "lighthearted", "feel-good"]
+- Time parsing:
+  - "under 90 minutes" -> max_runtime_minutes: 90
+  - "under 2 hours" / "less than 2 hours" -> max_runtime_minutes: 120
+- Never invent movie, series, or anime titles.
+- Never add keys outside the schema. Output strictly valid JSON.`;
 
 export class GeminiLLMAdapter implements LLMAdapter {
+  readonly provider = "gemini" as const;
   private apiKey: string;
   private model: string;
   private timeoutMs: number;
@@ -44,9 +53,25 @@ export class GeminiLLMAdapter implements LLMAdapter {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.timeoutMs);
 
+    const moodCatalog =
+      ctx.availableMoods && ctx.availableMoods.length > 0
+        ? `Available Moods (use slugs): ${ctx.availableMoods
+            .map((m) => `${m.slug} (${m.name})`)
+            .join(", ")}`
+        : null;
+
+    const genreCatalog =
+      ctx.availableGenres && ctx.availableGenres.length > 0
+        ? `Available Genres (use slugs): ${ctx.availableGenres
+            .map((g) => `${g.slug} (${g.name})`)
+            .join(", ")}`
+        : null;
+
     const userMessage = [
       `Query: "${query}"`,
-      ctx.session?.mood ? `Current mood: ${ctx.session.mood}` : null,
+      moodCatalog,
+      genreCatalog,
+      ctx.session?.mood ? `Current session mood: ${ctx.session.mood}` : null,
       ctx.session?.time_available_minutes
         ? `Time available: ${ctx.session.time_available_minutes} minutes`
         : null,
@@ -78,7 +103,7 @@ export class GeminiLLMAdapter implements LLMAdapter {
           ],
           generationConfig: {
             temperature: 0,
-            maxOutputTokens: 400,
+            maxOutputTokens: 512,
             responseMimeType: "application/json",
           },
         }),
@@ -94,12 +119,17 @@ export class GeminiLLMAdapter implements LLMAdapter {
         }>;
       };
 
-      const content = data.candidates?.[0]?.content?.parts?.[0]?.text;
-      if (!content) {
+      const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (!rawText) {
         throw new Error("Empty response from Gemini");
       }
 
-      return JSON.parse(content);
+      const cleaned = rawText
+        .trim()
+        .replace(/^```(?:json)?\s*/i, "")
+        .replace(/\s*```$/i, "");
+
+      return JSON.parse(cleaned);
     } finally {
       clearTimeout(timer);
     }

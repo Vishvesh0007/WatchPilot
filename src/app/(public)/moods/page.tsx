@@ -29,25 +29,34 @@ export default async function MoodsPage() {
         </p>
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
-        {moods.map((m) => (
-          <Link
-            key={m.slug}
-            href={`/?mood=${m.slug}`}
-            className="group flex flex-col justify-between p-5 rounded-card border border-border bg-surface hover:border-accent hover:shadow-md transition-all duration-200"
-          >
-            <div className="flex items-center justify-between">
-              <span className="font-display font-semibold text-base text-text group-hover:text-accent transition-colors">
-                {m.name}
+      {moods.length === 0 ? (
+        <div className="w-full py-16 flex flex-col items-center justify-center text-center gap-2 border border-dashed border-border rounded-dialog bg-surface/30">
+          <p className="text-sm font-medium text-text">No moods have been configured yet.</p>
+          <p className="text-xs text-muted">
+            Administrators can create and assign moods from the Taxonomy workspace.
+          </p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
+          {moods.map((m) => (
+            <Link
+              key={m.slug}
+              href={`/mood/${m.slug}`}
+              className="group flex flex-col justify-between p-5 rounded-card border border-border bg-surface hover:border-accent hover:shadow-md transition-all duration-200"
+            >
+              <div className="flex items-center justify-between">
+                <span className="font-display font-semibold text-base text-text group-hover:text-accent transition-colors">
+                  {m.name}
+                </span>
+                <Compass className="w-4 h-4 text-muted group-hover:text-accent transition-colors" />
+              </div>
+              <span className="text-xs text-muted tabular-nums mt-4">
+                {m.count} {m.count === 1 ? "title" : "titles"}
               </span>
-              <Compass className="w-4 h-4 text-muted group-hover:text-accent transition-colors" />
-            </div>
-            <span className="text-xs text-muted tabular-nums mt-4">
-              {m.count} titles mapped
-            </span>
-          </Link>
-        ))}
-      </div>
+            </Link>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

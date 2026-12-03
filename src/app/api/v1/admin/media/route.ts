@@ -10,7 +10,7 @@ import {
   isMovieType,
   validateMovieDistributionLinks,
 } from "@/modules/media/distribution-links";
-import { validateGenreIds } from "@/modules/media/genre-helpers";
+import { validateGenreIds, validateMoodIds } from "@/modules/media/genre-helpers";
 import { adminMediaStore, invalidateMediaCache } from "@/modules/media/admin-store";
 
 export const dynamic = "force-dynamic";
@@ -41,6 +41,7 @@ export async function GET(request: NextRequest) {
         orderBy: { updatedAt: "desc" },
         include: {
           genres: { include: { genre: true } },
+          moods: { include: { mood: true } },
           _count: { select: { availability: true } },
         },
       }),
@@ -63,6 +64,7 @@ export async function GET(request: NextRequest) {
           hidden: item.hidden,
           lockedFields: (item.lockedFields as string[]) || [],
           genres: item.genres.map((g) => g.genre.name),
+          moods: item.moods.map((m) => m.mood.name),
           availabilityCount: item._count.availability,
           updatedAt: item.updatedAt,
         })),
@@ -212,6 +214,24 @@ export async function POST(request: NextRequest) {
     }
   }
 
+  let validatedMoodIds: string[] = [];
+  if (data.moodIds && data.moodIds.length > 0) {
+    try {
+      const moodCheck = await validateMoodIds(data.moodIds);
+      if (!moodCheck.valid) {
+        return NextResponse.json(
+          formatApiError("VALIDATION_FAILED", `Invalid mood ID(s): ${moodCheck.invalidIds.join(", ")}`, [
+            { field: "moodIds", message: "One or more selected moods do not exist." },
+          ]),
+          { status: 400 }
+        );
+      }
+      validatedMoodIds = moodCheck.uniqueIds;
+    } catch {
+      validatedMoodIds = Array.from(new Set(data.moodIds));
+    }
+  }
+
   let createdMedia: {
     id: string;
     type: string;
@@ -231,6 +251,7 @@ export async function POST(request: NextRequest) {
     hidden: boolean;
     lockedFields: unknown;
     genres?: { id: string; name: string; slug: string }[];
+    moods?: { id: string; name: string; slug: string }[];
   };
 
   try {
@@ -266,17 +287,36 @@ export async function POST(request: NextRequest) {
         });
       }
 
-      const withGenres = await tx.media.findUniqueOrThrow({
+      if (validatedMoodIds.length > 0) {
+        await tx.mediaMood.createMany({
+          data: validatedMoodIds.map((moodId) => ({
+            mediaId: created.id,
+            moodId,
+            weight: 1.0,
+          })),
+          skipDuplicates: true,
+        });
+      }
+
+      const withTaxonomies = await tx.media.findUniqueOrThrow({
         where: { id: created.id },
-        include: { genres: { include: { genre: true } } },
+        include: {
+          genres: { include: { genre: true } },
+          moods: { include: { mood: true } },
+        },
       });
 
       return {
-        ...withGenres,
-        genres: withGenres.genres.map((g) => ({
+        ...withTaxonomies,
+        genres: (withTaxonomies.genres ?? []).map((g) => ({
           id: g.genre.id,
           name: g.genre.name,
           slug: g.genre.slug,
+        })),
+        moods: (withTaxonomies.moods ?? []).map((m) => ({
+          id: m.mood.id,
+          name: m.mood.name,
+          slug: m.mood.slug,
         })),
       };
     });

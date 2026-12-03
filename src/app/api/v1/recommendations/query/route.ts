@@ -4,11 +4,12 @@ import { db as prisma } from "@/lib/db";
 import { getUserId } from "@/lib/user-auth";
 
 import { parseIntent } from "@/modules/ai/intent-parser";
-import { rankCandidates } from "@/modules/ai/ranker";
+import { rankCandidates, RankedResult } from "@/modules/ai/ranker";
 import { generateExplanation } from "@/modules/ai/explainer";
 import { applyMemory, MemoryFact } from "@/modules/ai/memory-integrator";
 import { checkRateLimit, checkTokenCap, getClientIdentifier } from "@/modules/ai/cost-caps";
-import { getMediaList } from "@/modules/media/service";
+import { getMediaList, getTaxonomies, MediaListItem } from "@/modules/media/service";
+import { normalizeTaxonomyToken } from "@/modules/discovery/mood-picks";
 
 // ---------------------------------------------------------------------------
 // Request schema
@@ -93,35 +94,44 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  // 5. Load user memory (authenticated users only)
-  let memories: MemoryFact[] = [];
-  if (userId) {
-    const rawMemories = await prisma.memoryItem.findMany({
-      where: {
-        userId,
-        OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
-      },
-    });
-    memories = rawMemories.map((m: any) => ({
-      key: m.key,
-      value: m.value,
-      source: m.source as MemoryFact["source"],
-      confidence: m.confidence ?? 0.5,
-      expiresAt: m.expiresAt,
-      createdAt: m.createdAt,
-    }));
+  // 5. Load user memory & live taxonomies from PostgreSQL
+  const [rawMemories, taxonomies] = await Promise.all([
+    userId
+      ? prisma.memoryItem.findMany({
+          where: {
+            userId,
+            OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+          },
+        })
+      : Promise.resolve([]),
+    getTaxonomies().catch(() => ({ genres: [], moods: [], languages: [] })),
+  ]);
 
-  }
+  const memories: MemoryFact[] = rawMemories.map((m: any) => ({
+    key: m.key,
+    value: m.value,
+    source: m.source as MemoryFact["source"],
+    confidence: m.confidence ?? 0.5,
+    expiresAt: m.expiresAt,
+    createdAt: m.createdAt,
+  }));
+
+  const parseCtx = {
+    session: session ?? undefined,
+    region,
+    availableMoods: taxonomies.moods.map((m) => ({ slug: m.slug, name: m.name })),
+    availableGenres: taxonomies.genres.map((g) => ({ slug: g.slug, name: g.name })),
+  };
 
   // 6. Parse intent (AI or rules-based depending on aiEnabled + adapter)
   let intentResult: Awaited<ReturnType<typeof parseIntent>>;
   if (aiEnabled) {
-    intentResult = await parseIntent(query, { session: session ?? undefined, region });
+    intentResult = await parseIntent(query, parseCtx);
   } else {
     // AI disabled: always use rules-based fallback
     const { rulesBasedParse } = await import("@/modules/ai/rules-parser");
     intentResult = {
-      intent: rulesBasedParse(query, { session: session ?? undefined, region }),
+      intent: rulesBasedParse(query, parseCtx),
       usedAI: false,
       latencyMs: 0,
     };
@@ -135,39 +145,117 @@ export async function POST(req: NextRequest) {
   // 7. Apply memory to intent (fills gaps only; does not override explicit constraints)
   const augmentedIntent = applyMemory(intent, memories);
 
-  // 8. Clarifying question — only when low confidence AND very short query
+  // Normalize mood/genre tokens against real DB taxonomy slugs
+  const mapToCatalogSlugs = (
+    values: string[],
+    catalogList: { slug: string; name: string }[]
+  ) => {
+    const out = new Set<string>();
+    for (const val of values) {
+      const norm = normalizeTaxonomyToken(val);
+      const exact = catalogList.find(
+        (c) => normalizeTaxonomyToken(c.slug) === norm || normalizeTaxonomyToken(c.name) === norm
+      );
+      out.add(exact ? exact.slug : val);
+    }
+    return Array.from(out);
+  };
+
+  augmentedIntent.moods = mapToCatalogSlugs(augmentedIntent.moods, taxonomies.moods);
+  augmentedIntent.genres = mapToCatalogSlugs(augmentedIntent.genres, taxonomies.genres);
+
+  // Only constrain content_types if the query explicitly asked for movies/anime/series
+  const explicitContentTypeMentioned = /\b(movie|movies|film|films|anime|series|tv\s*show|tv\s*series|show|shows)\b/i.test(
+    query
+  );
+  const rankingIntent =
+    !explicitContentTypeMentioned &&
+    augmentedIntent.content_types.length === 1 &&
+    augmentedIntent.content_types[0] === "movie"
+      ? { ...augmentedIntent, content_types: [] }
+      : augmentedIntent;
+
+  // 8. Clarifying question — only when low confidence AND very short query AND no clear year/mood/genre
   let clarifyingQuestion: string | undefined;
-  if (augmentedIntent.confidence < 0.5 && query.trim().length < 20) {
+  const hasExplicitSignals =
+    rankingIntent.moods.length > 0 ||
+    rankingIntent.genres.length > 0 ||
+    rankingIntent.years.length > 0 ||
+    Boolean(rankingIntent.max_runtime_minutes);
+
+  if (rankingIntent.confidence < 0.5 && query.trim().length < 20 && !hasExplicitSignals) {
     clarifyingQuestion =
-      "Could you tell me more — are you in the mood for a movie or a series, and do you have a preferred genre?";
+      "Could you tell me more — are you in the mood for a movie, anime, or a series, and what vibe or release era do you prefer?";
   }
 
-  // 9. Retrieve candidates from DB (pool of 50)
-  // getMediaList accepts a single genre/mood filter; use the top signals
-  // The ranker then applies multi-genre/mood scoring across the full pool
-  const candidateResult = await getMediaList({
-    genre: augmentedIntent.genres[0],
-    mood: augmentedIntent.moods[0],
-    limit: 50,
-  });
-  let candidatePool = candidateResult.items;
-  if (candidatePool.length === 0 && (augmentedIntent.genres[0] || augmentedIntent.moods[0])) {
-    const fallbackResult = await getMediaList({ limit: 50 });
-    candidatePool = fallbackResult.items;
+  // 9. Retrieve candidates from PostgreSQL across year, mood, genre, and runtime
+  const runtimeMax = rankingIntent.max_runtime_minutes ?? undefined;
+  const poolQueries: Promise<{ items: MediaListItem[] }>[] = [];
+
+  if (rankingIntent.years.length === 1) {
+    poolQueries.push(getMediaList({ year: rankingIntent.years[0], runtimeMax, limit: 100 }));
+  }
+  for (const moodSlug of rankingIntent.moods.slice(0, 2)) {
+    poolQueries.push(getMediaList({ mood: moodSlug, runtimeMax, limit: 50 }));
+  }
+  for (const genreSlug of rankingIntent.genres.slice(0, 2)) {
+    poolQueries.push(getMediaList({ genre: genreSlug, runtimeMax, limit: 50 }));
+  }
+  if (
+    poolQueries.length === 0 ||
+    rankingIntent.years.length > 1 ||
+    rankingIntent.similar_to.length > 0
+  ) {
+    poolQueries.push(getMediaList({ runtimeMax, limit: 100 }));
   }
 
-  // 10. Rank candidates (hard filters + scoring)
-  const ranked = rankCandidates(candidatePool, augmentedIntent, limit);
+  const poolResponses = await Promise.all(poolQueries);
+  const mergedMap = new Map<string, MediaListItem>();
+  for (const resp of poolResponses) {
+    for (const item of resp.items) {
+      if (!mergedMap.has(item.id)) {
+        mergedMap.set(item.id, item);
+      }
+    }
+  }
+  const candidatePool = Array.from(mergedMap.values());
 
-  // 11. Safety net: drop any media_id not in the DB (shouldn't happen, but guard anyway)
-  const verifiedIds = new Set(candidatePool.map((m) => m.id));
-  const verified = ranked.filter((r) => verifiedIds.has(r.media.id));
+  // 10. Rank candidates (hard filters: content_types, avoid, years, strict runtime + scoring)
+  let ranked: RankedResult[] = rankCandidates(candidatePool, rankingIntent, limit);
+
+  // If explicit mood/genre filters were requested, prevent returning totally unrelated items
+  if (rankingIntent.moods.length > 0 || rankingIntent.genres.length > 0) {
+    const matchedRanked = ranked.filter((r) => {
+      const hasMoodFeature = r.topFeatures.includes("mood match");
+      const hasGenreFeature = r.topFeatures.includes("genre match");
+      if (rankingIntent.moods.length > 0 && rankingIntent.genres.length > 0) {
+        return hasMoodFeature || hasGenreFeature;
+      }
+      if (rankingIntent.moods.length > 0) return hasMoodFeature;
+      return hasGenreFeature;
+    });
+    ranked = matchedRanked;
+  }
+
+  // 11. Strict DB safety net: verify every returned ID exists as a non-hidden Media row in PostgreSQL
+  let verified: RankedResult[] = [];
+  if (ranked.length > 0) {
+    const publishedRows = await prisma.media.findMany({
+      where: {
+        id: { in: ranked.map((r) => r.media.id) },
+        hidden: false,
+      },
+      select: { id: true },
+    });
+    const verifiedIds = new Set(publishedRows.map((row) => row.id));
+    verified = ranked.filter((r) => verifiedIds.has(r.media.id));
+  }
 
   // 12. Generate explanations
   const items = verified.map(({ media, fitScore, topFeatures }) => ({
     media,
     fit_score: fitScore,
-    reason: generateExplanation(media, augmentedIntent, topFeatures),
+    reason: generateExplanation(media, rankingIntent, topFeatures),
   }));
 
   // 13. Availability freshness warning: flag items with no fresh availability
@@ -221,7 +309,9 @@ export async function POST(req: NextRequest) {
       items: itemsWithAvailability,
       explanation: clarifyingQuestion
         ? null
-        : `Found ${items.length} title${items.length !== 1 ? "s" : ""} matching your request.`,
+        : items.length > 0
+          ? `Found ${items.length} title${items.length !== 1 ? "s" : ""} matching your request.`
+          : "No matching titles were found in our catalog for your exact criteria.",
       clarifying_question: clarifyingQuestion ?? null,
       meta: {
         used_ai: usedAI,

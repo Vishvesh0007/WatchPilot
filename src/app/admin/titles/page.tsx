@@ -20,7 +20,7 @@ import {
   Plus,
   Trash2,
 } from "lucide-react";
-import { GenreMultiSelect } from "@/components/admin/GenreMultiSelect";
+import { GenreMultiSelect, MoodMultiSelect } from "@/components/admin/GenreMultiSelect";
 
 interface AdminMediaItem {
   id: string;
@@ -61,6 +61,7 @@ export default function AdminTitlesPage() {
     posterUrl: "",
     synopsis: "",
     genreIds: [] as string[],
+    moodIds: [] as string[],
     watchNowLink: "",
     downloadLink: "",
     torrentLink: "",
@@ -164,6 +165,7 @@ export default function AdminTitlesPage() {
         posterUrl: createForm.posterUrl.trim() || null,
         synopsis: createForm.synopsis.trim() || null,
         genreIds: createForm.genreIds,
+        moodIds: createForm.moodIds,
       };
 
       if (createForm.type === "MOVIE") {
@@ -194,6 +196,7 @@ export default function AdminTitlesPage() {
         posterUrl: "",
         synopsis: "",
         genreIds: [],
+        moodIds: [],
         watchNowLink: "",
         downloadLink: "",
         torrentLink: "",
@@ -769,6 +772,11 @@ export default function AdminTitlesPage() {
               <GenreMultiSelect
                 selectedIds={createForm.genreIds}
                 onChange={(genreIds) => setCreateForm({ ...createForm, genreIds })}
+              />
+
+              <MoodMultiSelect
+                selectedIds={createForm.moodIds}
+                onChange={(moodIds) => setCreateForm({ ...createForm, moodIds })}
               />
 
               {createForm.type === "MOVIE" && (

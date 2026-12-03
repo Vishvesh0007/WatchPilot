@@ -18,6 +18,7 @@ interface DiscoveryRailProps {
   moods?: TaxonomyItem[];
   activeGenre?: string;
   activeLanguage?: string;
+  activeMood?: string;
   onGenreSelect?: (slug: string) => void;
   onLanguageSelect?: (code: string) => void;
 }
@@ -28,6 +29,7 @@ export function DiscoveryRail({
   moods = [],
   activeGenre,
   activeLanguage,
+  activeMood,
   onGenreSelect,
   onLanguageSelect,
 }: DiscoveryRailProps) {
@@ -42,6 +44,10 @@ export function DiscoveryRail({
 
   const filteredLanguages = languages.filter(
     (l) => !term || (l.code || "").toLowerCase().includes(term)
+  );
+
+  const filteredMoods = moods.filter(
+    (m) => !term || (m.name || m.slug || "").toLowerCase().includes(term)
   );
 
   const railContent = (
@@ -168,27 +174,46 @@ export function DiscoveryRail({
         </div>
       </div>
 
-      {/* Quick Moods if available */}
-      {moods.length > 0 && (
-        <div className="flex flex-col gap-2">
-          <div className="flex items-center justify-between text-muted font-semibold text-[11px] uppercase tracking-wider px-1">
-            <span className="flex items-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5 text-accent" />
-              <span>Moods</span>
-            </span>
-          </div>
-          <div className="flex flex-wrap gap-1.5">
-            {moods.map((m) => (
-              <span
-                key={m.slug || m.name}
-                className="px-2 py-0.5 rounded-chip text-[11px] bg-surface-2 text-text border border-border"
-              >
-                {m.name}
-              </span>
-            ))}
-          </div>
+      {/* Browse By Moods Section */}
+      <div className="flex flex-col gap-2">
+        <div className="flex items-center justify-between text-muted font-semibold text-[11px] uppercase tracking-wider px-1">
+          <span className="flex items-center gap-1.5">
+            <Sparkles className="w-3.5 h-3.5 text-accent" />
+            <span>Moods</span>
+          </span>
+          <span className="text-[10px] tabular-nums font-normal">{filteredMoods.length}</span>
         </div>
-      )}
+
+        {filteredMoods.length === 0 ? (
+          <p className="px-2.5 py-1.5 text-[11px] text-muted">
+            {moods.length === 0 ? "No moods available yet." : "No matching moods."}
+          </p>
+        ) : (
+          <div className="flex flex-col gap-0.5 max-h-56 overflow-y-auto pr-1">
+            {filteredMoods.map((m) => {
+              const slug = m.slug || "";
+              const isSelected = activeMood === slug;
+
+              return (
+                <Link
+                  key={slug || m.name}
+                  href={`/mood/${slug}`}
+                  onClick={() => setMobileOpen(false)}
+                  className={cn(
+                    "flex items-center justify-between px-2.5 py-1.5 rounded-ctl text-left transition-colors",
+                    isSelected
+                      ? "bg-accent/15 text-accent font-semibold border border-accent/25"
+                      : "text-text hover:bg-surface-2"
+                  )}
+                >
+                  <span className="truncate">{m.name || slug}</span>
+                  <span className="text-[10px] text-muted tabular-nums ml-2">{m.count}</span>
+                </Link>
+              );
+            })}
+          </div>
+        )}
+      </div>
     </div>
   );
 

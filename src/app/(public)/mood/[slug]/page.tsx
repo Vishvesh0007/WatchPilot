@@ -7,7 +7,7 @@ import { Sparkles } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-export const revalidate = 1800; // 30 minutes ISR
+export const dynamic = "force-dynamic";
 
 interface MoodPageProps {
   params: Promise<{ slug: string }>;
@@ -66,14 +66,23 @@ export default async function MoodPage({ params }: MoodPageProps) {
     getTaxonomies(),
   ]);
 
+  const matchedMood = taxonomies.moods.find(
+    (m) => m.slug.toLowerCase() === slug.toLowerCase()
+  );
+  if (!matchedMood && catalogRes.items.length === 0) {
+    notFound();
+  }
+
+  const displayMoodName = matchedMood?.name || moodName;
+
   const intro =
     moodIntros[slug.toLowerCase()] ||
-    `Explore verified movies and anime that capture a ${moodName} vibe, available legally across authorized providers.`;
+    `Explore verified movies and anime that capture a ${displayMoodName} vibe, available legally across authorized providers.`;
 
   const relatedMoods = taxonomies.moods.filter((m) => m.slug !== slug).slice(0, 8);
 
   const itemListJsonLd = buildItemListJsonLd(
-    `${moodName} Discovery Titles`,
+    `${displayMoodName} Discovery Titles`,
     catalogRes.items.map((i) => ({
       id: i.id,
       title: i.title,
@@ -89,7 +98,7 @@ export default async function MoodPage({ params }: MoodPageProps) {
       <Breadcrumbs
         items={[
           { label: "Moods", href: "/moods" },
-          { label: moodName },
+          { label: displayMoodName },
         ]}
       />
 
@@ -102,7 +111,7 @@ export default async function MoodPage({ params }: MoodPageProps) {
           </span>
         </div>
         <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-text">
-          {moodName}
+          {displayMoodName}
         </h1>
         <p className="text-xs sm:text-sm text-muted max-w-3xl leading-relaxed">
           {intro}
@@ -115,7 +124,8 @@ export default async function MoodPage({ params }: MoodPageProps) {
         genres={taxonomies.genres}
         languages={taxonomies.languages}
         moods={taxonomies.moods}
-        title={`${moodName} Picks`}
+        fixedMood={slug}
+        title={`${displayMoodName} Picks`}
       />
 
       {/* Related Moods Internal Linking */}
