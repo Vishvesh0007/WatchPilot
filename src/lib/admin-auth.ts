@@ -3,7 +3,7 @@ import { getAuthenticatedUser, AuthenticatedUser } from "./user-auth";
 import { formatApiError } from "./validation";
 import { logAuditAction } from "./audit";
 
-export type AdminRole = "ADMIN" | "EDITOR" | "MODERATOR";
+export type AdminRole = "OWNER" | "ADMIN" | "EDITOR" | "MODERATOR";
 
 export interface AdminAuthResult {
   user: AuthenticatedUser;
@@ -17,7 +17,7 @@ export interface AdminAuthError {
 
 /**
  * Validates that the requesting user is authenticated and has one of the allowed admin roles.
- * Returns either { user } or { errorResponse } ready to be returned directly from route handlers.
+ * Primary OWNER is authorized across all admin role checks.
  */
 export async function requireAdminRole(
   req: NextRequest,
@@ -35,7 +35,9 @@ export async function requireAdminRole(
   }
 
   const role = user.role as AdminRole;
-  if (!allowedRoles.includes(role)) {
+  const isOwner = role === "OWNER" || Boolean(user.isOwner);
+
+  if (!isOwner && !allowedRoles.includes(role)) {
     return {
       errorResponse: NextResponse.json(
         formatApiError(
@@ -48,6 +50,13 @@ export async function requireAdminRole(
   }
 
   return { user };
+}
+
+/**
+ * Strictly requires the primary verified WatchPilot OWNER.
+ */
+export async function requireOwner(req: NextRequest): Promise<AdminAuthResult | AdminAuthError> {
+  return requireAdminRole(req, ["OWNER"]);
 }
 
 // In-memory 2FA secrets store for demo/development

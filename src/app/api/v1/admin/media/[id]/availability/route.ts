@@ -4,7 +4,7 @@ import { formatApiError } from "@/lib/validation";
 import { validateWatchUrl } from "@/adapters/availability/validator";
 import { logAuditAction } from "@/lib/audit";
 import { invalidateMediaCache } from "@/lib/cache-invalidation";
-import { auth } from "@/lib/auth";
+import { requireAdminRole } from "@/lib/admin-auth";
 
 export const dynamic = "force-dynamic";
 
@@ -13,6 +13,9 @@ interface RouteParams {
 }
 
 export async function GET(request: NextRequest, { params }: RouteParams) {
+  const authResult = await requireAdminRole(request, ["EDITOR", "ADMIN"]);
+  if (authResult.errorResponse) return authResult.errorResponse;
+
   const { id } = await params;
   try {
     const items = await db.mediaAvailability.findMany({
@@ -27,9 +30,11 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
 }
 
 export async function POST(request: NextRequest, { params }: RouteParams) {
+  const authResult = await requireAdminRole(request, ["EDITOR", "ADMIN"]);
+  if (authResult.errorResponse) return authResult.errorResponse;
+
   const { id } = await params;
-  const session = await auth();
-  const actorId = session?.user?.email || "admin@watchpilot.example";
+  const actorId = authResult.user.id;
 
   try {
     const body = await request.json();
@@ -139,9 +144,11 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
 }
 
 export async function DELETE(request: NextRequest, { params }: RouteParams) {
+  const authResult = await requireAdminRole(request, ["EDITOR", "ADMIN"]);
+  if (authResult.errorResponse) return authResult.errorResponse;
+
   const { id } = await params;
-  const session = await auth();
-  const actorId = session?.user?.email || "admin@watchpilot.example";
+  const actorId = authResult.user.id;
 
   try {
     const { searchParams } = new URL(request.url);

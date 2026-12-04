@@ -12,8 +12,28 @@ const envSchema = z.object({
     .min(16, "AUTH_SECRET must be at least 16 characters")
     .default("watchpilot-super-secret-auth-key-minimum-32-chars!"),
   AUTH_URL: z.string().url().default("http://localhost:3000"),
-  EMAIL_SERVER: z.string().optional(),
-  EMAIL_FROM: z.string().email().optional(),
+  WATCHPILOT_OWNER_EMAIL: z
+    .string()
+    .trim()
+    .email()
+    .optional()
+    .or(z.literal("").transform(() => undefined)),
+  EMAIL_SERVER: z
+    .string()
+    .trim()
+    .optional()
+    .or(z.literal("").transform(() => undefined)),
+  EMAIL_API_KEY: z
+    .string()
+    .trim()
+    .optional()
+    .or(z.literal("").transform(() => undefined)),
+  EMAIL_FROM: z
+    .string()
+    .trim()
+    .min(3)
+    .optional()
+    .or(z.literal("").transform(() => undefined)),
   TMDB_API_READ_TOKEN: z.string().optional(),
   TMDB_API_KEY: z.string().optional(),
   JIKAN_BASE_URL: z.string().url().default("https://api.jikan.moe/v4"),

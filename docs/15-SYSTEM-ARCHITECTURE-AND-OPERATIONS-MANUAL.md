@@ -615,8 +615,10 @@ All environment variables are validated by [`src/lib/env.ts`](file:///d:/rohit/W
 | `REDIS_URL` | Redis connection string | No | `redis://localhost:6379` (memory fallback if offline) |
 | `AUTH_SECRET` | NextAuth cryptographic secret | Yes | Base64 32-byte secret string |
 | `AUTH_URL` | Canonical application URL | Yes | `http://localhost:3000` |
-| `EMAIL_SERVER` | SMTP server for magic links | No | `smtp://user:<password>@smtp.example.com:587` |
-| `EMAIL_FROM` | Outgoing email address | No | `no-reply@watchpilot.example` |
+| `WATCHPILOT_OWNER_EMAIL` | Primary WatchPilot owner email (normalized) | Yes (prod) | `owner@your-domain.com` |
+| `EMAIL_SERVER` | HTTPS JSON email endpoint (e.g. Resend API) | No | `https://api.resend.com/emails` |
+| `EMAIL_API_KEY` | Bearer API key for `EMAIL_SERVER` | No | `placeholder` |
+| `EMAIL_FROM` | Outgoing WatchPilot sender address on a verified domain | No | `WatchPilot <no-reply@your-verified-domain.com>` |
 | `TMDB_API_READ_TOKEN` | TMDB API Bearer token | No | Token for external movie metadata sync |
 | `JIKAN_BASE_URL` | MyAnimeList unofficial API URL | No | `https://api.jikan.moe/v4` |
 | `LLM_API_KEY` | Gemini / OpenAI API key | No | API key for AI recommendation engine |

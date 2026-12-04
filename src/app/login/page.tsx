@@ -1,34 +1,64 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { signIn } from "next-auth/react";
-import { Film, ArrowRight, Shield } from "lucide-react";
+import { Film, ArrowRight, Lock, Mail, AlertCircle, CheckCircle2 } from "lucide-react";
 import { brand } from "@/config/brand";
 
 export default function LoginPage() {
+  const [mode, setMode] = useState<"signin" | "register">("signin");
   const [email, setEmail] = useState("");
-  const [role, setRole] = useState("USER");
+  const [password, setPassword] = useState("");
+  const [displayName, setDisplayName] = useState("");
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
-    const target = role === "ADMIN" ? "/admin" : "/";
+    setError(null);
+    setNotice(null);
+
     try {
+      if (mode === "register") {
+        const regRes = await fetch("/api/v1/auth/register", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            email: email.trim(),
+            password,
+            ...(displayName.trim() ? { displayName: displayName.trim() } : {}),
+          }),
+        });
+        const regData = await regRes.json();
+        if (!regRes.ok) {
+          setError(regData.error?.message || "Unable to create account.");
+          setLoading(false);
+          return;
+        }
+        setNotice("Account created. Signing you in...");
+      }
+
       const res = await signIn("credentials", {
-        email,
-        role,
-        callbackUrl: target,
+        email: email.trim(),
+        password,
+        callbackUrl: "/",
         redirect: false,
       });
-      if (res?.ok || !res?.error) {
-        window.location.href = target;
+
+      if (res?.error) {
+        setError("Invalid email or password.");
+        setLoading(false);
         return;
       }
+
+      window.location.href = res?.url || "/";
     } catch {
-      // Fallback redirect
+      setError("Authentication failed. Please try again.");
+      setLoading(false);
     }
-    window.location.href = target;
   };
 
   return (
@@ -39,22 +69,83 @@ export default function LoginPage() {
             <Film className="w-5 h-5" />
           </div>
           <h1 className="font-display text-xl font-bold tracking-tight text-text">
-            Sign in to {brand.name}
+            {mode === "signin" ? `Sign in to ${brand.name}` : `Create a ${brand.name} account`}
           </h1>
           <p className="text-xs text-muted">
-            Enter your email to receive a magic link or access your watchlist.
+            {mode === "signin"
+              ? "Sign in with your verified email and password."
+              : "Create a member account to save watchlists and ratings."}
           </p>
         </div>
 
+        <div className="grid grid-cols-2 rounded-ctl border border-border bg-surface-2 p-1 text-xs">
+          <button
+            type="button"
+            onClick={() => {
+              setMode("signin");
+              setError(null);
+            }}
+            className={`py-1.5 rounded font-medium transition-colors ${
+              mode === "signin" ? "bg-surface text-text shadow-sm" : "text-muted hover:text-text"
+            }`}
+          >
+            Sign In
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setMode("register");
+              setError(null);
+            }}
+            className={`py-1.5 rounded font-medium transition-colors ${
+              mode === "register" ? "bg-surface text-text shadow-sm" : "text-muted hover:text-text"
+            }`}
+          >
+            Create Account
+          </button>
+        </div>
+
+        {error && (
+          <div className="p-3 rounded-ctl border border-danger/40 bg-danger/10 text-danger text-xs flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 flex-shrink-0" />
+            <span>{error}</span>
+          </div>
+        )}
+
+        {notice && (
+          <div className="p-3 rounded-ctl border border-success/40 bg-success/10 text-success text-xs flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 flex-shrink-0" />
+            <span>{notice}</span>
+          </div>
+        )}
+
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+          {mode === "register" && (
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="displayName" className="text-xs font-medium text-text">
+                Name (optional)
+              </label>
+              <input
+                id="displayName"
+                type="text"
+                value={displayName}
+                onChange={(e) => setDisplayName(e.target.value)}
+                placeholder="Your display name"
+                className="h-10 px-3 rounded-field bg-surface-2 border border-border text-sm text-text placeholder:text-faint focus:outline-none focus:border-accent"
+              />
+            </div>
+          )}
+
           <div className="flex flex-col gap-1.5">
-            <label htmlFor="email" className="text-xs font-medium text-text">
-              Email address
+            <label htmlFor="email" className="text-xs font-medium text-text flex items-center gap-1.5">
+              <Mail className="w-3.5 h-3.5 text-muted" />
+              <span>Email address</span>
             </label>
             <input
               id="email"
               type="email"
               required
+              autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="you@example.com"
@@ -63,21 +154,28 @@ export default function LoginPage() {
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <label htmlFor="role" className="text-xs font-medium text-muted flex items-center justify-between">
-              <span>Role (Local Test Mode)</span>
-              <Shield className="w-3 h-3 text-accent" />
-            </label>
-            <select
-              id="role"
-              value={role}
-              onChange={(e) => setRole(e.target.value)}
-              className="h-10 px-3 rounded-field bg-surface-2 border border-border text-xs text-text focus:outline-none focus:border-accent"
-            >
-              <option value="USER">USER (Regular Watcher)</option>
-              <option value="MODERATOR">MODERATOR (Community / Reports)</option>
-              <option value="EDITOR">EDITOR (Content / Media)</option>
-              <option value="ADMIN">ADMIN (Full Privileges)</option>
-            </select>
+            <div className="flex items-center justify-between">
+              <label htmlFor="password" className="text-xs font-medium text-text flex items-center gap-1.5">
+                <Lock className="w-3.5 h-3.5 text-muted" />
+                <span>Password</span>
+              </label>
+              {mode === "signin" && (
+                <Link href="/reset-password" className="text-[11px] text-cue hover:underline">
+                  Forgot / Set password?
+                </Link>
+              )}
+            </div>
+            <input
+              id="password"
+              type="password"
+              required
+              minLength={mode === "register" ? 10 : 1}
+              autoComplete={mode === "signin" ? "current-password" : "new-password"}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder={mode === "register" ? "At least 10 chars (letters + numbers)" : "Enter your password"}
+              className="h-10 px-3 rounded-field bg-surface-2 border border-border text-sm text-text placeholder:text-faint focus:outline-none focus:border-accent"
+            />
           </div>
 
           <button
@@ -85,7 +183,13 @@ export default function LoginPage() {
             disabled={loading}
             className="w-full h-10 rounded-ctl bg-accent text-accent-ink font-semibold text-xs inline-flex items-center justify-center gap-1.5 hover:opacity-90 transition-opacity disabled:opacity-50"
           >
-            <span>{loading ? "Authenticating..." : "Continue"}</span>
+            <span>
+              {loading
+                ? "Authenticating..."
+                : mode === "signin"
+                  ? "Sign In"
+                  : "Create Account"}
+            </span>
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
         </form>

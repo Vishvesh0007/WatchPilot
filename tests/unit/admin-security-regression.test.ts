@@ -49,6 +49,8 @@ describe("Critical Admin Authorization Security Regression Suite", () => {
             email: "regular@example.com",
             displayName: "Regular",
             role: "USER",
+            status: "ACTIVE",
+            sessionVersion: 1,
             region: "IN",
           }),
         },
@@ -65,7 +67,7 @@ describe("Critical Admin Authorization Security Regression Suite", () => {
     expect(result.errorResponse!.status).toBe(403);
   });
 
-  it("rejects signup with role: ADMIN and assigns USER for admin-named emails", async () => {
+  it("rejects signup/login with role: ADMIN and never auto-creates users on login", async () => {
     vi.doUnmock("@/lib/auth");
     vi.doMock("next-auth", () => ({
       default: () => ({ handlers: {}, signIn: vi.fn(), signOut: vi.fn(), auth: vi.fn() }),
@@ -73,13 +75,7 @@ describe("Critical Admin Authorization Security Regression Suite", () => {
     vi.doMock("next-auth/providers/credentials", () => ({
       default: (opts: unknown) => opts,
     }));
-    const createMock = vi.fn().mockResolvedValue({
-      id: "new-user-1",
-      email: "admin-wannabe@example.com",
-      displayName: "admin-wannabe",
-      role: "USER",
-      region: "IN",
-    });
+    const createMock = vi.fn();
 
     vi.doMock("@/lib/db", () => ({
       db: {
@@ -87,6 +83,7 @@ describe("Critical Admin Authorization Security Regression Suite", () => {
           findUnique: vi.fn().mockResolvedValue(null),
           create: createMock,
         },
+        auditLog: { create: vi.fn() },
       },
     }));
 
@@ -95,23 +92,19 @@ describe("Critical Admin Authorization Security Regression Suite", () => {
     // 1. Submitting role: "ADMIN" is strictly rejected
     const injected = await authorizeCredentials({
       email: "attacker@example.com",
+      password: "ValidPassword123",
       role: "ADMIN",
     });
     expect(injected).toBeNull();
     expect(createMock).not.toHaveBeenCalled();
 
-    // 2. Email containing "admin" still gets role: "USER"
-    const adminEmailUser = await authorizeCredentials({
+    // 2. Random email containing "admin" without an existing account & valid password cannot log in
+    const unknownAdminEmail = await authorizeCredentials({
       email: "admin-wannabe@example.com",
+      password: "ValidPassword123",
     });
-    expect(adminEmailUser).not.toBeNull();
-    expect(adminEmailUser!.role).toBe("USER");
-    expect(createMock).toHaveBeenCalledWith({
-      data: expect.objectContaining({
-        email: "admin-wannabe@example.com",
-        role: "USER",
-      }),
-    });
+    expect(unknownAdminEmail).toBeNull();
+    expect(createMock).not.toHaveBeenCalled();
   });
 
   it("denies USER self-promotion on PATCH /api/v1/admin/users/[id]", async () => {

@@ -48,6 +48,12 @@ enum Role {
   ADMIN
 }
 
+enum StaffAccountStatus {
+  ACTIVE
+  SUSPENDED
+  REVOKED
+}
+
 enum AssetSource {
   PROVIDER
   OWNED
@@ -60,24 +66,61 @@ enum SlotName {
 }
 
 model User {
-  id              String                @id @default(cuid())
-  email           String                @unique
-  displayName     String?
-  role            Role                  @default(USER)
-  region          String?
-  twoFactorSecret String?
-  createdAt       DateTime              @default(now())
-  updatedAt       DateTime              @updatedAt
-  preferences     UserPreference[]
-  watchlist       Watchlist[]
-  ratings         Rating[]
-  reviews         Review[]
-  collections     Collection[]
-  memories        MemoryItem[]
-  searchEvents    SearchEvent[]
-  recEvents       RecommendationEvent[]
-  aiConversations AIConversation[]
-  reports         ContentReport[]
+  id                  String                @id @default(cuid())
+  email               String                @unique
+  displayName         String?
+  passwordHash        String?
+  role                Role                  @default(USER)
+  status              StaffAccountStatus    @default(ACTIVE)
+  sessionVersion      Int                   @default(1)
+  lastLoginAt         DateTime?
+  invitedById         String?
+  region              String?
+  twoFactorSecret     String?
+  createdAt           DateTime              @default(now())
+  updatedAt           DateTime              @updatedAt
+  preferences         UserPreference[]
+  watchlist           Watchlist[]
+  ratings             Rating[]
+  reviews             Review[]
+  collections         Collection[]
+  memories            MemoryItem[]
+  searchEvents        SearchEvent[]
+  recEvents           RecommendationEvent[]
+  aiConversations     AIConversation[]
+  reports             ContentReport[]
+  invitationsSent     StaffInvitation[]     @relation("InvitedBy")
+  passwordResetTokens PasswordResetToken[]
+}
+
+model StaffInvitation {
+  id          String    @id @default(cuid())
+  email       String
+  name        String?
+  role        Role
+  tokenHash   String    @unique
+  expiresAt   DateTime
+  usedAt      DateTime?
+  revokedAt   DateTime?
+  invitedById String
+  invitedBy   User      @relation("InvitedBy", fields: [invitedById], references: [id], onDelete: Cascade)
+  createdAt   DateTime  @default(now())
+
+  @@index([email])
+  @@index([expiresAt])
+}
+
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
 }
 
 model UserPreference {

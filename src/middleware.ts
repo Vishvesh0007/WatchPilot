@@ -36,12 +36,14 @@ export default auth((req) => {
 
     // 3. Subpath role-based authorization
     const pathname = nextUrl.pathname;
-    let allowedRoles = ["EDITOR", "MODERATOR", "ADMIN"];
+    let allowedRoles = ["EDITOR", "MODERATOR", "ADMIN", "OWNER"];
 
-    if (pathname.startsWith("/admin/settings") || pathname.startsWith("/admin/providers")) {
-      allowedRoles = ["ADMIN"];
+    if (pathname.startsWith("/admin/staff")) {
+      allowedRoles = ["OWNER"];
+    } else if (pathname.startsWith("/admin/settings") || pathname.startsWith("/admin/providers")) {
+      allowedRoles = ["ADMIN", "OWNER"];
     } else if (pathname.startsWith("/admin/moderation")) {
-      allowedRoles = ["MODERATOR", "ADMIN"];
+      allowedRoles = ["MODERATOR", "ADMIN", "OWNER"];
     } else if (
       pathname.startsWith("/admin/titles") ||
       pathname.startsWith("/admin/images") ||
@@ -53,7 +55,7 @@ export default auth((req) => {
       pathname.startsWith("/admin/suggestions") ||
       pathname.startsWith("/admin/imports")
     ) {
-      allowedRoles = ["EDITOR", "ADMIN"];
+      allowedRoles = ["EDITOR", "ADMIN", "OWNER"];
     }
 
     if (!userRole || !allowedRoles.includes(userRole)) {

@@ -16,6 +16,7 @@ import {
   Tags,
   Inbox,
   RefreshCw,
+  Users,
 } from "lucide-react";
 
 export default async function AdminLayout({
@@ -27,7 +28,7 @@ export default async function AdminLayout({
   if (!user) {
     redirect("/login?callbackUrl=/admin");
   }
-  if (!["ADMIN", "EDITOR", "MODERATOR"].includes(user.role)) {
+  if (!["OWNER", "ADMIN", "EDITOR", "MODERATOR"].includes(user.role)) {
     redirect("/");
   }
   const navItems = [
@@ -43,6 +44,9 @@ export default async function AdminLayout({
     { label: "Moderation Queue", href: "/admin/moderation", icon: Flag },
     { label: "Metadata Imports", href: "/admin/imports", icon: RefreshCw },
     { label: "Site Settings", href: "/admin/settings", icon: Settings },
+    ...(user.role === "OWNER"
+      ? [{ label: "Staff & Permissions", href: "/admin/staff", icon: Users }]
+      : []),
     { label: "Audit Log", href: "/admin/audit-log", icon: History },
   ];
 

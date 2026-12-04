@@ -1,19 +1,23 @@
 import { NextRequest } from "next/server";
 import { auth } from "./auth";
 import { db } from "./db";
+import { isPrimaryOwnerEmail, resolveEffectiveRole } from "./owner";
 
 export interface AuthenticatedUser {
   id: string;
   email: string;
   displayName: string | null;
   role: string;
+  dbRole?: string;
+  isOwner?: boolean;
+  status?: string;
   region: string | null;
 }
 
 /**
  * Resolves the authenticated user strictly from the verified Auth.js session
- * and loads their current role from PostgreSQL. Fails closed if unauthenticated
- * or if the database cannot verify the user.
+ * and loads their current role, account status, and sessionVersion from PostgreSQL.
+ * Fails closed if unauthenticated, suspended/revoked, stale sessionVersion, or DB error.
  */
 export async function getAuthenticatedUser(_request?: NextRequest): Promise<AuthenticatedUser | null> {
   try {
@@ -29,19 +33,36 @@ export async function getAuthenticatedUser(_request?: NextRequest): Promise<Auth
         email: true,
         displayName: true,
         role: true,
+        status: true,
+        sessionVersion: true,
         region: true,
       },
     });
 
-    if (!dbUser) {
+    if (!dbUser || dbUser.status !== "ACTIVE") {
       return null;
     }
+
+    const tokenSessionVersion = (session.user as { sessionVersion?: number }).sessionVersion;
+    if (
+      typeof tokenSessionVersion === "number" &&
+      typeof dbUser.sessionVersion === "number" &&
+      tokenSessionVersion !== dbUser.sessionVersion
+    ) {
+      return null;
+    }
+
+    const isOwner = isPrimaryOwnerEmail(dbUser.email);
+    const effectiveRole = resolveEffectiveRole(dbUser.email, dbUser.role);
 
     return {
       id: dbUser.id,
       email: dbUser.email,
       displayName: dbUser.displayName,
-      role: dbUser.role,
+      role: effectiveRole,
+      dbRole: dbUser.role,
+      isOwner,
+      status: dbUser.status,
       region: dbUser.region,
     };
   } catch {
