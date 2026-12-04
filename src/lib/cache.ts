@@ -30,15 +30,112 @@ export interface CacheDiagnostics {
 
 const REDIS_COMMAND_TIMEOUT_MS = 500;
 const REDIS_CONNECT_TIMEOUT_MS = 1000;
+const REDIS_READY_WAIT_MS = 250;
 const REDIS_CIRCUIT_COOLDOWN_MS = 30_000;
 const MAX_MEMORY_ENTRIES = 1000;
+const MAX_RATE_LIMIT_MEMORY_ENTRIES = 5000;
+const RATE_LIMIT_KEY_PREFIX = `${CACHE_PREFIX}ratelimit:`;
+
+type RedisLikeStatus =
+  | "wait"
+  | "reconnecting"
+  | "connecting"
+  | "connect"
+  | "ready"
+  | "close"
+  | "end";
+
+type GlobalCacheState = typeof globalThis & {
+  __watchpilotRedisClient?: Redis | null;
+  __watchpilotRedisUrl?: string;
+  __watchpilotCacheService?: CacheService;
+};
+
+const sharedConnectPromises = new WeakMap<object, Promise<void>>();
+const loggedRedisClients = new WeakSet<object>();
+
+function getGlobalCacheState(): GlobalCacheState {
+  return globalThis as GlobalCacheState;
+}
+
+export function isBuildPhase(): boolean {
+  const phase = process.env.NEXT_PHASE;
+  return phase === "phase-production-build" || phase === "phase-export";
+}
+
+function getConfiguredRedisUrl(): string | null {
+  const raw = process.env.REDIS_URL ?? env.REDIS_URL;
+  const trimmed = raw?.trim();
+  return trimmed ? trimmed : null;
+}
+
+function shouldInitializeRedis(): boolean {
+  if (isBuildPhase()) return false;
+  if (process.env.NODE_ENV === "test") return false;
+  return getConfiguredRedisUrl() !== null;
+}
+
+export function getOrCreateRedisClient(): Redis | null {
+  if (!shouldInitializeRedis()) return null;
+
+  const redisUrl = getConfiguredRedisUrl();
+  if (!redisUrl) return null;
+
+  const g = getGlobalCacheState();
+  if (
+    g.__watchpilotRedisClient &&
+    g.__watchpilotRedisUrl === redisUrl &&
+    (g.__watchpilotRedisClient as { status?: RedisLikeStatus }).status !== "end"
+  ) {
+    return g.__watchpilotRedisClient;
+  }
+
+  try {
+    const client = new Redis(redisUrl, {
+      lazyConnect: true,
+      maxRetriesPerRequest: 1,
+      connectTimeout: REDIS_CONNECT_TIMEOUT_MS,
+      commandTimeout: REDIS_COMMAND_TIMEOUT_MS,
+      enableOfflineQueue: false,
+      retryStrategy(times) {
+        return Math.min(times * 500, REDIS_CIRCUIT_COOLDOWN_MS);
+      },
+    });
+
+    g.__watchpilotRedisClient = client;
+    g.__watchpilotRedisUrl = redisUrl;
+    return client;
+  } catch (err) {
+    logger.warn("Redis initialization failed, fallback to memory store", {}, err);
+    g.__watchpilotRedisClient = null;
+    return null;
+  }
+}
+
+export function resetRedisSingletonForTests(): void {
+  const g = getGlobalCacheState();
+  const existing = g.__watchpilotRedisClient;
+  if (existing && typeof existing.disconnect === "function") {
+    try {
+      existing.disconnect();
+    } catch {
+      // Ignore cleanup errors in test teardown
+    }
+  }
+  delete g.__watchpilotRedisClient;
+  delete g.__watchpilotRedisUrl;
+  delete g.__watchpilotCacheService;
+}
 
 export class CacheService {
   private redis: Redis | null = null;
   private memoryStore: Map<string, MemoryEntry> = new Map();
+  private rateLimitMemoryStore: Map<string, MemoryEntry> = new Map();
   private inFlight: Map<string, Promise<unknown>> = new Map();
   private isRedisConnected = false;
   private circuitOpenUntil = 0;
+  private connectPromise: Promise<void> | null = null;
+  private readyWaitPromise: Promise<boolean> | null = null;
 
   private stats = {
     hits: 0,
@@ -52,42 +149,64 @@ export class CacheService {
 
   constructor(customRedisClient?: Redis | null) {
     if (customRedisClient !== undefined) {
-      this.redis = customRedisClient;
-      this.isRedisConnected = Boolean(customRedisClient);
+      this.attachRedisClient(customRedisClient);
       return;
     }
 
-    if (process.env.NODE_ENV !== "test") {
-      try {
-        this.redis = new Redis(env.REDIS_URL, {
-          lazyConnect: true,
-          maxRetriesPerRequest: 1,
-          connectTimeout: REDIS_CONNECT_TIMEOUT_MS,
-          commandTimeout: REDIS_COMMAND_TIMEOUT_MS,
-          enableOfflineQueue: false,
-          retryStrategy(times) {
-            if (times > 2) return null;
-            return Math.min(times * 100, 1000);
-          },
-        });
+    const client = getOrCreateRedisClient();
+    if (client) {
+      this.attachRedisClient(client);
+    }
+  }
 
-        this.redis.on("connect", () => {
-          this.isRedisConnected = true;
-          this.circuitOpenUntil = 0;
+  private attachRedisClient(client: Redis | null) {
+    this.redis = client;
+    if (!client) {
+      this.isRedisConnected = false;
+      return;
+    }
+
+    const status = (client as { status?: RedisLikeStatus }).status;
+    // Plain test mocks without `.status` maintain legacy immediate-ready behavior;
+    // real ioredis or stateful mocks require status === "ready".
+    this.isRedisConnected = typeof status === "string" ? status === "ready" : true;
+
+    const shouldLogLifecycle = !loggedRedisClients.has(client);
+    if (shouldLogLifecycle) {
+      loggedRedisClients.add(client);
+    }
+
+    if (typeof (client as { on?: unknown }).on === "function") {
+      client.on("connect", () => {
+        // TCP connected, NOT yet ready (TLS/AUTH may still be in progress).
+      });
+
+      client.on("ready", () => {
+        const wasConnected = this.isRedisConnected;
+        this.isRedisConnected = true;
+        this.circuitOpenUntil = 0;
+        if (!wasConnected && shouldLogLifecycle) {
           logger.info("Redis cache connected successfully");
-        });
+        }
+      });
 
-        this.redis.on("error", (err) => {
-          this.markRedisFailure(err?.message || "Redis connection error");
-        });
+      client.on("reconnecting", () => {
+        this.isRedisConnected = false;
+      });
 
-        this.redis.connect().catch(() => {
-          this.isRedisConnected = false;
-        });
-      } catch (err) {
-        logger.warn("Redis initialization failed, fallback to memory store", {}, err);
-        this.redis = null;
-      }
+      client.on("close", () => {
+        this.isRedisConnected = false;
+      });
+
+      client.on("end", () => {
+        this.isRedisConnected = false;
+        this.connectPromise = null;
+        sharedConnectPromises.delete(client);
+      });
+
+      client.on("error", (err) => {
+        this.markRedisFailure(err?.message || "Redis connection error", shouldLogLifecycle);
+      });
     }
   }
 
@@ -119,34 +238,216 @@ export class CacheService {
     metrics.recordCache(hit);
   }
 
-  private markRedisFailure(reason: string) {
+  private markRedisFailure(reason: string, allowLog = true) {
     const wasConnected = this.isRedisConnected;
+    const now = Date.now();
+    const shouldLog = allowLog && (wasConnected || now >= this.circuitOpenUntil);
     this.isRedisConnected = false;
     this.stats.errors += 1;
-    this.circuitOpenUntil = Date.now() + REDIS_CIRCUIT_COOLDOWN_MS;
-    if (wasConnected || Date.now() >= this.circuitOpenUntil - REDIS_CIRCUIT_COOLDOWN_MS) {
+    this.circuitOpenUntil = now + REDIS_CIRCUIT_COOLDOWN_MS;
+    if (shouldLog) {
       logger.warn("Redis unavailable, using memory cache fallback", { error: reason });
     }
   }
 
   private canUseRedis(): boolean {
-    return Boolean(this.redis && this.isRedisConnected && Date.now() >= this.circuitOpenUntil);
+    if (!this.redis || !this.isRedisConnected) return false;
+    if (Date.now() < this.circuitOpenUntil) return false;
+    const status = (this.redis as { status?: RedisLikeStatus }).status;
+    if (typeof status === "string" && status !== "ready") {
+      return false;
+    }
+    return true;
+  }
+
+  private startConnect(): void {
+    const client = this.redis as
+      | (Redis & { status?: RedisLikeStatus; connect?: () => Promise<unknown> })
+      | null;
+    if (!client || this.connectPromise || sharedConnectPromises.has(client)) return;
+    if (typeof client.connect !== "function") return;
+    if (
+      client.status === "ready" ||
+      client.status === "connecting" ||
+      client.status === "connect"
+    ) {
+      return;
+    }
+
+    let rawConnectPromise: Promise<unknown>;
+    try {
+      rawConnectPromise = Promise.resolve(client.connect());
+    } catch (err) {
+      this.markRedisFailure(err instanceof Error ? err.message : "Redis connect failed");
+      return;
+    }
+
+    const tracked = rawConnectPromise
+      .then(() => undefined)
+      .catch((err) => {
+        this.markRedisFailure(err instanceof Error ? err.message : "Redis connect failed");
+      })
+      .finally(() => {
+        this.connectPromise = null;
+        sharedConnectPromises.delete(client);
+      });
+
+    this.connectPromise = tracked;
+    sharedConnectPromises.set(client, tracked);
+  }
+
+  private waitForReady(timeoutMs: number): Promise<boolean> {
+    const client = this.redis as
+      | (Redis & {
+          status?: RedisLikeStatus;
+          once?: (event: string, listener: (...args: unknown[]) => void) => void;
+          off?: (event: string, listener: (...args: unknown[]) => void) => void;
+          removeListener?: (event: string, listener: (...args: unknown[]) => void) => void;
+        })
+      | null;
+
+    if (!client) return Promise.resolve(false);
+    if (client.status === "ready") {
+      this.isRedisConnected = true;
+      return Promise.resolve(true);
+    }
+    if (typeof client.once !== "function") {
+      return Promise.resolve(false);
+    }
+
+    return new Promise<boolean>((resolve) => {
+      let settled = false;
+      let timer: ReturnType<typeof setTimeout> | null = null;
+
+      const cleanup = () => {
+        if (timer) {
+          clearTimeout(timer);
+          timer = null;
+        }
+        const remove =
+          typeof client.off === "function"
+            ? client.off.bind(client)
+            : typeof client.removeListener === "function"
+              ? client.removeListener.bind(client)
+              : null;
+        if (remove) {
+          remove("ready", onReady);
+          remove("error", onFail);
+          remove("close", onFail);
+          remove("end", onFail);
+        }
+      };
+
+      const finish = (ready: boolean) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        resolve(ready);
+      };
+
+      const onReady = () => {
+        this.isRedisConnected = true;
+        this.circuitOpenUntil = 0;
+        finish(true);
+      };
+
+      const onFail = () => {
+        finish(false);
+      };
+
+      timer = setTimeout(() => {
+        finish(client.status === "ready");
+      }, timeoutMs);
+      if (typeof timer.unref === "function") {
+        timer.unref();
+      }
+
+      client.once!("ready", onReady);
+      client.once!("error", onFail);
+      client.once!("close", onFail);
+      client.once!("end", onFail);
+
+      if (client.status === "ready") {
+        onReady();
+      } else if (client.status === "end" || client.status === "close") {
+        onFail();
+      }
+    });
+  }
+
+  private async ensureRedisReady(): Promise<boolean> {
+    if (!this.redis) return false;
+
+    const status = (this.redis as { status?: RedisLikeStatus }).status;
+    // Plain test mocks without `.status` maintain legacy immediate-ready behavior
+    if (typeof status !== "string") {
+      return this.isRedisConnected && Date.now() >= this.circuitOpenUntil;
+    }
+
+    if (Date.now() < this.circuitOpenUntil) {
+      return false;
+    }
+
+    if (status === "ready") {
+      this.isRedisConnected = true;
+      return true;
+    }
+
+    if (status === "end" || status === "close" || status === "reconnecting") {
+      this.isRedisConnected = false;
+      return false;
+    }
+
+    if (status === "wait") {
+      this.startConnect();
+    }
+
+    if (!this.readyWaitPromise) {
+      this.readyWaitPromise = this.waitForReady(REDIS_READY_WAIT_MS).finally(() => {
+        this.readyWaitPromise = null;
+      });
+    }
+
+    await this.readyWaitPromise;
+    return this.canUseRedis();
+  }
+
+  private isRateLimitKey(namespacedKey: string): boolean {
+    return namespacedKey.startsWith(RATE_LIMIT_KEY_PREFIX);
+  }
+
+  private getMemoryStoreForKey(namespacedKey: string): Map<string, MemoryEntry> {
+    return this.isRateLimitKey(namespacedKey) ? this.rateLimitMemoryStore : this.memoryStore;
   }
 
   private setMemory(namespacedKey: string, serialized: string, ttlSeconds?: number) {
-    if (this.memoryStore.size >= MAX_MEMORY_ENTRIES && !this.memoryStore.has(namespacedKey)) {
-      const oldestKey = this.memoryStore.keys().next().value;
-      if (oldestKey) this.memoryStore.delete(oldestKey);
+    const store = this.getMemoryStoreForKey(namespacedKey);
+    const maxEntries = this.isRateLimitKey(namespacedKey)
+      ? MAX_RATE_LIMIT_MEMORY_ENTRIES
+      : MAX_MEMORY_ENTRIES;
+
+    if (store.size >= maxEntries && !store.has(namespacedKey)) {
+      const now = Date.now();
+      for (const [k, v] of store.entries()) {
+        if (v.expiresAt && now > v.expiresAt) {
+          store.delete(k);
+        }
+      }
+      if (store.size >= maxEntries) {
+        const oldestKey = store.keys().next().value;
+        if (oldestKey) store.delete(oldestKey);
+      }
     }
+
     const expiresAt = ttlSeconds ? Date.now() + ttlSeconds * 1000 : null;
-    this.memoryStore.set(namespacedKey, { value: serialized, expiresAt });
+    store.set(namespacedKey, { value: serialized, expiresAt });
   }
 
   async get<T>(key: string): Promise<T | null> {
     const start = performance.now();
     const fullKey = this.normalizeKey(key);
 
-    if (this.canUseRedis() && this.redis) {
+    if ((await this.ensureRedisReady()) && this.canUseRedis() && this.redis) {
       try {
         const data = await this.redis.get(fullKey);
         if (data !== null) {
@@ -159,14 +460,15 @@ export class CacheService {
       }
     }
 
-    const item = this.memoryStore.get(fullKey);
+    const store = this.getMemoryStoreForKey(fullKey);
+    const item = store.get(fullKey);
     if (!item) {
       this.recordAccess(fullKey, false, performance.now() - start);
       return null;
     }
 
     if (item.expiresAt && Date.now() > item.expiresAt) {
-      this.memoryStore.delete(fullKey);
+      store.delete(fullKey);
       this.recordAccess(fullKey, false, performance.now() - start);
       return null;
     }
@@ -176,7 +478,7 @@ export class CacheService {
       this.recordAccess(fullKey, true, performance.now() - start);
       return parsed;
     } catch {
-      this.memoryStore.delete(fullKey);
+      store.delete(fullKey);
       this.recordAccess(fullKey, false, performance.now() - start);
       return null;
     }
@@ -192,7 +494,7 @@ export class CacheService {
     // Always keep memory fallback warm for fast local reads & resilience
     this.setMemory(fullKey, serialized, effectiveTtl);
 
-    if (this.canUseRedis() && this.redis) {
+    if ((await this.ensureRedisReady()) && this.canUseRedis() && this.redis) {
       try {
         if (effectiveTtl && effectiveTtl > 0) {
           await this.redis.setex(fullKey, effectiveTtl, serialized);
@@ -208,9 +510,9 @@ export class CacheService {
   async del(key: string): Promise<void> {
     const fullKey = this.normalizeKey(key);
     this.stats.invalidations += 1;
-    this.memoryStore.delete(fullKey);
+    this.getMemoryStoreForKey(fullKey).delete(fullKey);
 
-    if (this.canUseRedis() && this.redis) {
+    if ((await this.ensureRedisReady()) && this.canUseRedis() && this.redis) {
       try {
         await this.redis.del(fullKey);
       } catch (err) {
@@ -238,7 +540,16 @@ export class CacheService {
       }
     }
 
-    if (this.canUseRedis() && this.redis) {
+    if (fullPattern.startsWith(RATE_LIMIT_KEY_PREFIX)) {
+      for (const rlKey of Array.from(this.rateLimitMemoryStore.keys())) {
+        if (matcher.test(rlKey)) {
+          this.rateLimitMemoryStore.delete(rlKey);
+          removed += 1;
+        }
+      }
+    }
+
+    if ((await this.ensureRedisReady()) && this.canUseRedis() && this.redis) {
       try {
         let cursor = "0";
         do {
@@ -314,7 +625,7 @@ export class CacheService {
     }
     return {
       provider: this.canUseRedis() ? "redis" : "memory",
-      redisConnected: this.isRedisConnected,
+      redisConnected: this.canUseRedis(),
       circuitOpen: Date.now() < this.circuitOpenUntil,
       hits: this.stats.hits,
       misses: this.stats.misses,
@@ -325,7 +636,7 @@ export class CacheService {
         this.stats.readCount > 0
           ? Number((this.stats.totalReadLatencyMs / this.stats.readCount).toFixed(3))
           : 0,
-      memoryKeys: this.memoryStore.size,
+      memoryKeys: this.memoryStore.size + this.rateLimitMemoryStore.size,
       namespaces,
     };
   }
@@ -335,7 +646,18 @@ export class CacheService {
   }
 }
 
-export const cache = new CacheService();
+function getSingletonCacheService(): CacheService {
+  if (process.env.NODE_ENV === "test" || isBuildPhase()) {
+    return new CacheService();
+  }
+  const g = getGlobalCacheState();
+  if (!g.__watchpilotCacheService) {
+    g.__watchpilotCacheService = new CacheService();
+  }
+  return g.__watchpilotCacheService;
+}
+
+export const cache = getSingletonCacheService();
 
 export const getCache = <T>(key: string) => cache.get<T>(key);
 export const setCache = <T>(key: string, value: T, ttlSeconds?: number) =>
