@@ -275,7 +275,7 @@ describe("Admin Media & Recommendations Integration Contracts", () => {
     });
 
     const res = await POST(req);
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(401);
   });
 
   it("POST /api/v1/recommendations/query only returns published DB items matching intent (never invented)", async () => {

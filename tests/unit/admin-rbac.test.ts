@@ -1,26 +1,35 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { NextRequest } from "next/server";
 
-vi.mock("@/lib/auth", () => ({
-  auth: vi.fn().mockResolvedValue(null),
+const mockGetAuthenticatedUser = vi.fn();
+vi.mock("@/lib/user-auth", () => ({
+  getAuthenticatedUser: (...args: unknown[]) => mockGetAuthenticatedUser(...args),
 }));
 
-import { NextRequest } from "next/server";
 import { requireAdminRole, setupTwoFactorSecret, verifyTwoFactorCode } from "@/lib/admin-auth";
 
-function createMockRequest(role?: string, userId: string = "user-123"): NextRequest {
-  const headers = new Headers();
+function mockSessionRole(role?: string, userId: string = "user-123"): NextRequest {
   if (role) {
-    headers.set("x-user-id", userId);
-    headers.set("x-user-role", role);
+    mockGetAuthenticatedUser.mockResolvedValueOnce({
+      id: userId,
+      email: `${userId}@watchpilot.example`,
+      displayName: userId,
+      role,
+      region: "IN",
+    });
   } else {
-    headers.set("x-unauthenticated", "true");
+    mockGetAuthenticatedUser.mockResolvedValueOnce(null);
   }
-  return new NextRequest("http://localhost:3000/api/v1/admin/test", { headers });
+  return new NextRequest("http://localhost:3000/api/v1/admin/test");
 }
 
 describe("Admin RBAC & Authentication", () => {
+  beforeEach(() => {
+    mockGetAuthenticatedUser.mockReset();
+  });
+
   it("rejects unauthenticated requests with 401 Unauthorized", async () => {
-    const req = createMockRequest();
+    const req = mockSessionRole();
     const result = await requireAdminRole(req, ["ADMIN", "EDITOR", "MODERATOR"]);
 
     expect(result.user).toBeUndefined();
@@ -29,7 +38,7 @@ describe("Admin RBAC & Authentication", () => {
   });
 
   it("blocks regular USER role from admin APIs with 403 Forbidden", async () => {
-    const req = createMockRequest("USER");
+    const req = mockSessionRole("USER");
     const result = await requireAdminRole(req, ["ADMIN", "EDITOR", "MODERATOR"]);
 
     expect(result.user).toBeUndefined();
@@ -37,29 +46,29 @@ describe("Admin RBAC & Authentication", () => {
   });
 
   it("permits EDITOR for catalog operations and blocks MODERATOR", async () => {
-    const editorReq = createMockRequest("EDITOR");
+    const editorReq = mockSessionRole("EDITOR");
     const editorResult = await requireAdminRole(editorReq, ["EDITOR", "ADMIN"]);
     expect(editorResult.user).toBeDefined();
     expect(editorResult.user?.role).toBe("EDITOR");
 
-    const modReq = createMockRequest("MODERATOR");
+    const modReq = mockSessionRole("MODERATOR");
     const modResult = await requireAdminRole(modReq, ["EDITOR", "ADMIN"]);
     expect(modResult.errorResponse?.status).toBe(403);
   });
 
   it("permits MODERATOR for moderation queue and blocks EDITOR", async () => {
-    const modReq = createMockRequest("MODERATOR");
+    const modReq = mockSessionRole("MODERATOR");
     const modResult = await requireAdminRole(modReq, ["MODERATOR", "ADMIN"]);
     expect(modResult.user).toBeDefined();
     expect(modResult.user?.role).toBe("MODERATOR");
 
-    const editorReq = createMockRequest("EDITOR");
+    const editorReq = mockSessionRole("EDITOR");
     const editorResult = await requireAdminRole(editorReq, ["MODERATOR", "ADMIN"]);
     expect(editorResult.errorResponse?.status).toBe(403);
   });
 
   it("permits ADMIN for everything including site settings", async () => {
-    const adminReq = createMockRequest("ADMIN");
+    const adminReq = mockSessionRole("ADMIN");
     const adminResult = await requireAdminRole(adminReq, ["ADMIN"]);
     expect(adminResult.user).toBeDefined();
     expect(adminResult.user?.role).toBe("ADMIN");

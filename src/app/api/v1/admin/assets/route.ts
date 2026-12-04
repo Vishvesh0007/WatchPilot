@@ -2,11 +2,14 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { formatApiError } from "@/lib/validation";
 import { logAuditAction } from "@/lib/audit";
-import { auth } from "@/lib/auth";
+import { requireAdminRole } from "@/lib/admin-auth";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest) {
+  const authResult = await requireAdminRole(request, ["EDITOR", "ADMIN"]);
+  if (authResult.errorResponse) return authResult.errorResponse;
+
   const { searchParams } = new URL(request.url);
   const kind = searchParams.get("kind");
   const limit = Math.min(100, Math.max(1, parseInt(searchParams.get("limit") || "30", 10)));
@@ -65,8 +68,9 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  const session = await auth();
-  const actorId = session?.user?.email || "admin@watchpilot.example";
+  const authResult = await requireAdminRole(request, ["EDITOR", "ADMIN"]);
+  if (authResult.errorResponse) return authResult.errorResponse;
+  const actorId = authResult.user.id;
 
   try {
     const body = await request.json();

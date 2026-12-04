@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { getAuthenticatedUser } from "@/lib/user-auth";
+import { requireAdminRole } from "@/lib/admin-auth";
 import { logAuditAction } from "@/lib/audit";
 import { formatApiError } from "@/lib/validation";
 import { checkQualityGate } from "@/lib/seo";
@@ -21,13 +21,8 @@ const LandingPageSchema = z.object({
 });
 
 export async function GET(req: NextRequest) {
-  const user = await getAuthenticatedUser(req);
-  if (!user || (user.role !== "ADMIN" && user.role !== "EDITOR")) {
-    return NextResponse.json(
-      formatApiError("FORBIDDEN", "Admin or Editor privileges required."),
-      { status: 403 }
-    );
-  }
+  const authResult = await requireAdminRole(req, ["EDITOR", "ADMIN"]);
+  if (authResult.errorResponse) return authResult.errorResponse;
 
   try {
     const pages = await db.landingPage.findMany({
@@ -40,13 +35,9 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const user = await getAuthenticatedUser(req);
-  if (!user || (user.role !== "ADMIN" && user.role !== "EDITOR")) {
-    return NextResponse.json(
-      formatApiError("FORBIDDEN", "Admin or Editor privileges required."),
-      { status: 403 }
-    );
-  }
+  const authResult = await requireAdminRole(req, ["EDITOR", "ADMIN"]);
+  if (authResult.errorResponse) return authResult.errorResponse;
+  const user = authResult.user;
 
   let body: unknown;
   try {

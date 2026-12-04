@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { brand } from "@/config/brand";
+import { redirect } from "next/navigation";
+import { getAuthenticatedUser } from "@/lib/user-auth";
 import {
   ShieldAlert,
   Film,
@@ -17,11 +18,18 @@ import {
   RefreshCw,
 } from "lucide-react";
 
-export default function AdminLayout({
+export default async function AdminLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  const user = await getAuthenticatedUser();
+  if (!user) {
+    redirect("/login?callbackUrl=/admin");
+  }
+  if (!["ADMIN", "EDITOR", "MODERATOR"].includes(user.role)) {
+    redirect("/");
+  }
   const navItems = [
     { label: "Dashboard", href: "/admin", icon: LayoutDashboard },
     { label: "Titles", href: "/admin/titles", icon: Film },
