@@ -8,12 +8,10 @@ import { rateLimit } from "./rate-limit";
 import { logAuditAction } from "./audit";
 import { z } from "zod";
 
-const credentialsSchema = z
-  .object({
-    email: z.string().email(),
-    password: z.string().min(1),
-  })
-  .strict();
+const credentialsSchema = z.object({
+  email: z.string().email(),
+  password: z.string().min(1),
+});
 
 export async function authorizeCredentials(credentials: unknown) {
   const parsed = credentialsSchema.safeParse(credentials);
